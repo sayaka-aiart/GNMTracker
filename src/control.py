@@ -13,7 +13,7 @@ from PySide6.QtWidgets import QApplication, QDialog, QVBoxLayout
 from .i18n import CheckBox, tr
 from . import geometry, openxr
 from .dialogs import button, label, row
-from .gnm_mcp import HOST, OUTPUT_IDS, PORT, PRESET_IDS, method_for
+from .gnm_mcp import HOST, OUTPUT_IDS, PORT, method_for
 from .local_api import LocalAPI
 from .outputs import NAMES
 from .paths import MODELS
@@ -166,6 +166,7 @@ class Control(QObject):
         w = self.window
         f = self.frame()
         mapper = w.mapper_override
+        hybrid = bool(mapper and mapper.teacher)
         return {
             "tracking": ("error" if w.error else "stopped")
             if not w.worker
@@ -176,13 +177,15 @@ class Control(QObject):
             else "waiting",
             "face": bool(f and f.points is not None),
             "source": w.source.currentIndex(),
-            "preset": PRESET_IDS[w.preset.currentIndex()],
+            "preset": "hybrid",
             "fps_limit": FPS[w.limit.currentIndex()],
             "sending": w.send.isChecked(),
             "can_send": bool(f and w.send.isEnabled()),
             "output": OUTPUT_IDS[w.mode.currentIndex()],
             "mapper": "standard" if mapper is None else "bundled" if mapper.bundled else "personal",
             "trial": bool(mapper and mapper.trial),
+            "hybrid_correction": hybrid,
+            "lip_contact_enabled": hybrid and w.profile.geometry_neutral is not None,
             "smooth": w.profile.smooth,
             "strength": w.profile.strength,
             "calibration": {
@@ -207,7 +210,6 @@ class Control(QObject):
                 "sources": [
                     {"id": i, "name": s.name, "camera": s.camera} for i, s in enumerate(w.sources)
                 ],
-                "presets": tuple(mode for mode in PRESET_IDS if mode in w.available_presets),
                 "outputs": OUTPUT_IDS,
                 "fps": FPS,
             }
@@ -251,13 +253,9 @@ class Control(QObject):
         w = self.window
         if key == "set_input":
             require(not w.worker, "Stop tracking before changing input")
-            if "preset" in args:
-                require(args["preset"] in w.available_presets, "Enable this preset under Models first")
             if "source" in args:
                 require(args["source"] < len(w.sources), "Unknown source, refresh gnm_sources")
                 w.source.setCurrentIndex(args["source"])
-            if "preset" in args:
-                w.preset.setCurrentIndex(PRESET_IDS.index(args["preset"]))
             if "fps" in args:
                 w.limit.setCurrentIndex(FPS.index(args["fps"]))
         elif key == "set_tracking":
@@ -306,12 +304,17 @@ class Control(QObject):
             from .mapper_ui import MODEL_FILE_ERRORS, startup_mapper
 
             mode = args["mode"]
+            require(mode == "bundled" or "hybrid_correction" not in args,
+                    "Hybrid correction requires the bundled mapper")
             try:
                 if mode == "personal" and w.personal_mapper is not None:
                     selection = MapperOverride(w.personal_mapper)
                 else:
                     selection = startup_mapper(
-                        w.prefs.parent, {"use_saved_mapper": mode != "standard", "mapper_source": mode}
+                        w.prefs.parent, {
+                            "use_saved_mapper": mode != "standard", "mapper_source": mode,
+                            "hybrid_teacher": args.get("hybrid_correction", w.cfg.get("hybrid_teacher", True)),
+                        }
                     )
             except MODEL_FILE_ERRORS:
                 raise Conflict("No available approved mapper for this mode") from None

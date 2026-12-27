@@ -65,6 +65,15 @@ def test_release_names_and_launcher_version_match_the_windows_build():
         assert package_windows.NAME + ".zip" in doc, name
 
 
+@pytest.mark.parametrize("filename", [
+    "src/model_ui.py", "tools/convert_large.py", "tools/finish_conversion.py",
+    "vendor/google-gnm/gnm/prediction/predictors/gmr.py",
+])
+def test_public_release_rejects_obsolete_components(filename):
+    with pytest.raises(ValueError, match="Unexpected model component"):
+        package_windows.validate([*package_windows.FILES, filename])
+
+
 def test_public_release_requires_tongue_tracker():
     with pytest.raises(ValueError, match="src/tongue.py"):
         package_windows.validate(set(package_windows.FILES) - {"src/tongue.py"})
@@ -92,7 +101,7 @@ def test_bundle_ignores_unrelated_models(tmp_path, monkeypatch):
         (mapper / name).touch()
     out = tmp_path / "output"
     package.copy_tracking_files(out)
-    assert len(list(out.rglob("*.engine"))) == 4
+    assert [p.relative_to(out).as_posix() for p in out.rglob("*.engine")] == ["models/engines/edge/serving_default.engine"]
     assert not list(out.rglob("experiment.engine"))
     assert not list(out.rglob("settings.json"))
 
@@ -110,6 +119,7 @@ def test_profile_source_is_one_folder_name():
     "Designer.exe", "_internal/python312.zip", "nvidia/cu13/include/cuda.h",
     "models/mapper/metadata.json", "models/yunet.onnx", "model.tflite", "MODEL.ONNX",
     "tracking_head.npz", "_shared/runtime/anything.py", "shared.json",
+    "src/hybrid_v4_copy.npz", "src/head-0.npz", "src/landmark383.npz",
     "src/mapper_training.npz", "startup-mapper.npz", "src/bundled_mapper_copy.npz",
     "webcam.csv", "iphone.csv", "test/aligned.csv", "summary.csv", "settings-v048.json",
     "nested/comparison.json", "docs/capture.png", "private.mp4",
@@ -189,7 +199,7 @@ def test_local_versions_share_and_repair_snapshots(tmp_path):
 def test_installer_only_resolves_the_pinned_models(tmp_path):
     lock = package.ROOT / "packaging/models.lock"
     entries = download.pinned_models(lock, tmp_path)
-    assert len(entries) == 10
+    assert len(entries) == 6
     for checksum, url, path in entries.values():
         assert len(checksum) == 64
         assert url.startswith(("https://huggingface.co/google/", "https://media.githubusercontent.com/media/opencv/"))
@@ -237,7 +247,8 @@ def test_public_cache_requires_compatible_gpu_and_complete_models(tmp_path):
     assert version != key(b"test GPU", "runtime-b", [lock])
     lock.write_bytes(b"updated")
     assert version != key(b"test GPU", "runtime-a", [lock])
-    for name in setup["required_files"]():
+    from src.model_sets import REQUIRED
+    for name in REQUIRED:
         path = tmp_path / name
         path.parent.mkdir(exist_ok=True, parents=True)
         path.write_bytes(b"payload")

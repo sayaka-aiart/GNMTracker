@@ -1,0 +1,109 @@
+"""CPU-only corrections for the bundled iPhone Mapper, in native camera axes."""
+
+from .chewing import gate
+from .outputs import INDEX
+from .regional import LID_SHAPE
+
+# Fitted to MediaPipe references for the Hybrid estimator. No teacher runs at inference.
+ROUND = (1.2672708, 0.8808555, 0.1742437)
+ASYMMETRY = (0.4550753, 0.2675152, 0.1887259, 0.7154333)
+SEAL = (0.9894336, 2.7432704, 0.5127572)
+RELEASE = (0.4209101, 0.0132552, 0.4326421)
+
+JAW, CLOSE, PUCKER, PUFF, TONGUE = (
+    INDEX[name] for name in ("jawOpen", "mouthClose", "mouthPucker", "cheekPuff", "tongueOut")
+)
+SMILE, TIGHT, LID = (
+    tuple(INDEX[p + side] for side in ("Left", "Right"))
+    for p in ("mouthSmile", "eyeSquint", "eyeBlink")
+)
+
+
+def lips(y, raw):
+    if raw[TONGUE] >= .09:
+        return
+    smile = float(max(y[SMILE[0]], y[SMILE[1]]))
+    jaw, contact = float(y[JAW]), float(y[CLOSE])
+    p, measured = float(y[PUCKER]), float(raw[PUCKER])
+    puff = float(y[PUFF])
+    allow = (1 - gate(float(raw[TONGUE]), .01, .09)) * (1 - gate(puff, .23, .49))
+    # Require direct evidence from the lips. Puffing and chewing can also
+    # saturate Face Landmarker, so never copy its response unconditionally.
+    rounded = allow * gate(measured, .15, .41) * gate(p, .22, .42) * (1 - gate(smile, .2, .43))
+    if rounded:
+        target = ROUND[0] * p + ROUND[1] * measured - ROUND[2]
+        y[PUCKER] = p + rounded * min(.30, max(0., min(1., target) - p))
+    if jaw <= contact:
+        return
+    # Reduce only a small unsupported opening, keeping actual speech intact.
+    gap = jaw - contact
+    raw_jaw = float(raw[JAW])
+    closed = gate(smile, .20, .39) * (1 - gate(raw_jaw, .015, .11))
+    closed *= min(1., max(0., SEAL[0] - SEAL[1] * raw_jaw - SEAL[2] * jaw))
+    narrow = rounded * gate(measured, .32, .53) * (1 - gate(raw_jaw, .10, .20))
+    y[JAW] = jaw - gap * max(allow * closed, .69 * narrow) * (1 - gate(gap, .075, .15))
+
+
+class Recovery:
+    """One short, independent reopening window per eye. Never delay a frame."""
+
+    def __init__(self):
+        self.stamp = None
+        self.closed = [None, None]
+        self.last = [0., 0.]
+
+    def apply(self, y, measurement, now):
+        raw = measurement.blend
+        lips(y, raw)
+        sample = measurement.geometry_sample
+        continuous = now is not None and self.stamp is not None and 0 < now - self.stamp < .1
+        if not continuous:
+            self.closed = [None, None]
+        self.stamp = now
+        if sample is None or now is None:
+            self.stamp = None
+            return
+        gaps = []
+        trust = 1.
+        for side, (bottom, top, _) in enumerate(LID_SHAPE):
+            gap = float(sample.raw[top] - sample.raw[bottom])
+            gaps.append(gap)
+            quality = gate(float(min(sample.confidence[bottom], sample.confidence[top])), .35, .75)
+            trust = min(trust, quality)
+            key = LID[side]
+            blink, lid = float(y[key]), float(raw[key])
+            previous, self.last[side] = self.last[side], lid
+            if lid >= .55 and quality:
+                self.closed[side] = now
+            start = self.closed[side]
+            if start is None or now - start > .16 or lid > previous + .04:
+                continue
+            # A falling prediction alone is not a release. Require an opening
+            # anatomical gap and a low current GLR closure estimate as well.
+            evidence = quality * gate(gap, 2.3, 4.65) * (1 - gate(lid, .16, .46))
+            # The hybrid estimate already reopens quickly. Only remove
+            # substantial residual closure relative to the measured eye.
+            evidence *= gate(blink - lid, .15, .25) * gate(blink, .16, .25)
+            evidence *= 1 - gate(now - start, .085, .16)
+            estimate = RELEASE[0] * blink + RELEASE[1] * lid + RELEASE[2] * max(0., 1 - gap / 8)
+            y[key] = blink - evidence * min(.23, max(0., blink - estimate))
+        left, right = LID
+        trust *= 1 - gate(float(max(raw[left], raw[right], y[left], y[right])), .26, .48)
+        if trust <= 0. or any(t is not None and now - t < .16 for t in self.closed):
+            return
+        # Learn the magnitude, then require the observed eye to be narrower.
+        # Smile alone, head tilt or a persistent eye-size difference cannot trigger it.
+        smile = float(raw[SMILE[0]] - raw[SMILE[1]])
+        tight = float(raw[TIGHT[0]] - raw[TIGHT[1]])
+        blink = float(y[left] - y[right])
+        difference = gaps[1] - gaps[0]
+        direction = 1 if difference > 0 else -1
+        support = max(smile * direction, tight * direction, blink * direction)
+        weight = trust * gate(abs(difference), .26, .90) * gate(support, .045, .15)
+        if weight <= 0.:
+            return
+        magnitude = (ASYMMETRY[0] * abs(smile) + ASYMMETRY[1] * abs(tight)
+                     + ASYMMETRY[2] * abs(difference) * .1 + ASYMMETRY[3] * abs(blink))
+        eye, other = TIGHT if direction > 0 else TIGHT[::-1]
+        delta = max(0., min(.19, magnitude) - max(0., float(y[eye] - y[other])))
+        y[eye] = min(1., float(y[eye]) + weight * delta)

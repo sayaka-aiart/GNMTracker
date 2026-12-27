@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import threading
 import time
 from dataclasses import dataclass, replace
 
@@ -13,21 +12,20 @@ modules()
 import cv2
 import numpy as np
 from ai_edge_litert.interpreter import Interpreter
-from gnm.prediction.predictors import gmr, landmarks
-from gnm.prediction.predictors.core.camera import PinholeIntrinsics
+from gnm.prediction.predictors import landmarks
 from gnm.shape.conversion.openxr.pca_to_openxr.eye_look_converter import (
     EyeLookConverter,
 )
-from gnm_live.trt_backend import TensorRTBackend
 from scipy.spatial.transform import Rotation
 from threadpoolctl import threadpool_limits
 
 from . import area, cheeks, geometry, openxr
-from .detail import ANCHORS, PriorCache, scratch_median
+from .detail import scratch_median
+from .hybrid import MotionEstimator
 from .fit import HOLD_SECONDS, LandmarkFit
 from .head import head_path
 from .outputs import Motion, Retarget
-from .streaming import GMR_SIGNATURE, CompactGMR, ReplayBackend, StreamedGMR
+from .streaming import ReplayBackend
 from .tongue import Tongue
 
 
@@ -35,38 +33,13 @@ from .tongue import Tongue
 class Observation:
     """One camera frame and its independent 729-point measurement."""
 
-    bgr: np.ndarray
     points: np.ndarray
     sigma: np.ndarray
     visible: np.ndarray
-    roi: np.ndarray
     camera: np.ndarray
     median: np.float32
     span: np.float32
     seconds: float
-    prior: dict | None = None  # Per-frame raw GMR outputs, decoded in capture order.
-    prepared: dict | None = None
-    _reuse_check: tuple | None = None
-    pan: bool = False
-
-    def cacheable(self):
-        return self.visible[ANCHORS].all() and np.isfinite(self.points).all()
-
-    def reusable(self, cache, stamp):
-        if cache.prior is None:
-            return False
-        # Prefetch and the ordered fit usually check the same immutable pair.
-        # An extra inference after a bad fit can change the reference or age.
-        key = (stamp, cache.stamp, cache.age, self.pan)
-        if self._reuse_check is not None:
-            previous_key, points, allowed = self._reuse_check
-            if previous_key == key and np.array_equal(points, cache.pts):
-                return allowed
-        allowed = cache.reusable(
-            self.points, self.visible, self.span, float(self.median), stamp, pan=self.pan
-        )
-        self._reuse_check = key, cache.pts, allowed
-        return allowed
 
 
 @dataclass
@@ -81,6 +54,11 @@ class Detection:
     refreshed: bool
     # Owned by this fit. Never attach PCA coefficients to outgoing Motion packets.
     expression: np.ndarray | None = None
+    # Per-point quality for comparison recordings, not the scalar median above.
+    landmark_sigma: np.ndarray | None = None
+    landmark_visible: np.ndarray | None = None
+    landmark_ids: np.ndarray | None = None
+    hybrid: bool = True
 
 
 def load_detector():
@@ -136,73 +114,48 @@ def rgb_crop(bgr, roi, mode):
 
 
 class Tracker:
-    def __init__(self, preset="edge", fov=65, *, image_threads=3):
+    def __init__(self, fov=65, *, image_threads=3):
         self.pool = threadpool_limits(limits=1, user_api="blas")
         cv2.setNumThreads(image_threads)
         self.fov = fov
         self.intrinsics_key = None
         self.roi_pts = None
-        if preset not in ("edge", "large", "full", "fast", "compact"):
-            raise ValueError("Unknown tracker")
-        self.adaptive = preset in ("edge", "fast", "compact")
-        streaming = preset in ("edge", "compact")
-        # Graph replay also pays off with every weight resident. It removes the
-        # per-call setup and lets the CPU sleep until the results are copied.
-        backend = ReplayBackend if self.adaptive else TensorRTBackend
-        self.cache = PriorCache()
-        self.predict_lock = threading.Lock()
-        model = "large" if preset == "large" else "edge"
-        engines = MODELS / "engines"
         self.glr = landmarks.LandmarkModel.from_custom_dir(
-            engines / model,
-            backend_cls=backend,
-            signature="serving_default",
+            MODELS / "engines" / "edge", backend_cls=ReplayBackend, signature="serving_default"
         )
-        self.detector = load_detector()
-        self.gmr = gmr.GMRModel.from_custom_dir(
-            engines / ("gmr_stream" if streaming else "gmr"),
-            backend_cls={"edge": StreamedGMR, "compact": CompactGMR}.get(preset, backend),
-            signature=GMR_SIGNATURE,
-        )
-        self.mapper = Mapper()
-        self.tongue = Tongue()
-        self.puff_ids = [self.mapper.names.index("cheek_puff_" + s) for s in ("l", "r")]
-        self.fit = LandmarkFit(
-            head_path(MODELS / "head"), self.glr.decoder.metadata.landmark_indices
-        )
-        self.lost = 0
-        self.seen = None  # Capture time of the last tracked frame.
+        try:
+            self.landmark_ids = np.array(self.glr.decoder.metadata.landmark_indices, dtype=np.int32)
+            self.landmark_ids.setflags(write=False)
+            self.detector = load_detector()
+            self.estimator = MotionEstimator(self.landmark_ids)
+            self.mapper = Mapper()
+            self.puff_ids = [self.mapper.names.index("cheek_puff_" + s) for s in ("l", "r")]
+            self.fit = LandmarkFit(head_path(MODELS / "head"), self.landmark_ids)
+            self.reset()
+        except Exception:
+            self.glr.backend.close()
+            raise
 
     def prime(self, stop):
-        """Initialise fixed-shape inference without touching real images or fit state."""
-        if not self.adaptive or stop.is_set():
-            return
-        self.glr.backend.prime(self.glr.signature)
         if not stop.is_set():
-            self.gmr.backend.prime(GMR_SIGNATURE)
+            self.glr.backend.prime(self.glr.signature)
         if not stop.is_set():
             self.detector.detect(np.zeros((320, 320, 3), dtype=np.uint8))
 
     def close(self):
-        if self.adaptive:
-            try:
-                self.glr.backend.close()
-            finally:
-                self.gmr.backend.close()
+        self.glr.backend.close()
 
     def reset(self):
         self.roi_pts = None
         self.reset_fit()
 
     def reset_fit(self):
-        self.cache.clear()
         self.fit.reset()
         self.tongue = Tongue()
         self.lost = 0
         self.seen = None
 
     def miss(self):
-        self.cache.clear()
         if not self.lost:
             self.tongue = Tongue()
         self.lost += 1
@@ -274,60 +227,8 @@ class Tracker:
             return None
         self.roi_pts = roi
         return Observation(
-            bgr, pts, sigma, visible, roi, self.camera, med, span, time.perf_counter() - t0
+            pts, sigma, visible, self.camera, med, span, time.perf_counter() - t0
         )
-
-    def prepare_crop(self, obs):
-        # Run GNM's original area prescale and affine crop ahead of the GPU.
-        h, w = obs.bgr.shape[:2]
-        roi = self.gmr.roi_from_points(obs.roi, image_size=(w, h))
-        camera = PinholeIntrinsics(camera_to_image=obs.camera[None]).crop([roi])
-        color = rgb_crop(obs.bgr, roi, self.gmr.border_mode)
-        obs.prepared = {self.gmr.image_key: color[None], "camera_to_image": camera.camera_to_image}
-
-    def predict(self, obs):
-        # One TensorRT context, shared by prefetch and any fit-triggered retry.
-        if obs.prepared is None:
-            self.prepare_crop(obs)
-        with self.predict_lock:
-            result = self.gmr.backend(obs.prepared, signature=GMR_SIGNATURE)
-        obs.prepared = None
-        # Start the next queued inference before converting joint matrices. Each
-        # backend returns owned copies, including when replaying a CUDA graph.
-        return result
-
-    def _decode_prior(self, outputs):
-        g = self.gmr.decoder(outputs)
-        if all(
-            np.isfinite(a).all() for a in (g.expression, g.identity, g.rotations, g.translation)
-        ):
-            return g
-        return None
-
-    def recover_prior(self, previous, previous_stamp, current, stamp):
-        """Use completed GMR work only when normal landmark reuse is safe.
-
-        The identity fit must already be initialized. No temporal state is
-        advanced for the dropped frame. Resolve still fits the current 729
-        points, checks the residual and can request a fresh prediction.
-        """
-        if (
-            not self.adaptive
-            or self.cache.prior is None
-            or self.fit.mean is None
-            or self.lost
-            or previous_stamp <= self.cache.stamp
-            or not previous.cacheable()
-        ):
-            return
-        candidate = PriorCache()
-        candidate.remember(True, previous.points, previous_stamp)
-        if not current.reusable(candidate, stamp):
-            return
-        g = self._decode_prior(previous.prior)
-        if g is not None:
-            candidate.prior = g
-            self.cache = candidate
 
     def resolve(self, bgr, stamp, obs):
         """Consume measurements in capture order. Keep the full fit on every frame."""
@@ -339,26 +240,11 @@ class Tracker:
         t1 = time.perf_counter()
         t0 = t1 - obs.seconds
         size = obs.span
-        fit = None
-        t2 = t1
-        if self.adaptive and obs.reusable(self.cache, stamp):
-            fit = self.fit.run(self.cache.prior, pts, sigma, visible, K, reused=True, median=med)
-            if fit is None or not np.isfinite(fit[-1]) or fit[-1] > size * 0.015:
-                fit = None
-            else:
-                self.cache.age += 1
-        refreshed = fit is None
-        if refreshed:
-            outputs = obs.prior if obs.prior is not None else self.predict(obs)
-            g = self._decode_prior(outputs)
-            if g is None:
-                return self.miss()
-            t2 = time.perf_counter()
-            fit = self.fit.run(g, pts, sigma, visible, K, median=med)
-            if self.adaptive and obs.cacheable():
-                self.cache.remember(g, pts, stamp)
-            else:
-                self.cache.clear()
+        g = self.estimator.predict(obs, self.fit)
+        if g is None:
+            return self.miss()
+        t2 = time.perf_counter()
+        fit = self.fit.run(g, pts, sigma, visible, K, median=med)
         if fit is None:
             return self.miss()
         exp, face, center, before, after = fit
@@ -392,5 +278,6 @@ class Tracker:
                 geometry_sample=geometry.measure(self.fit, pose, xr[self.mapper.tongue_id]),
                 native_xr=np.clip(xr, 0, 1),
             ),
-            pts, xr, before, after, float(med), times, refreshed, exp
+            pts, xr, before, after, float(med), times, True, exp,
+            landmark_sigma=sigma, landmark_visible=visible, landmark_ids=self.landmark_ids,
         )

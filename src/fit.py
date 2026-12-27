@@ -30,7 +30,7 @@ class LandmarkFit:
     """Fit small rigid offsets and the most influential PCA modes in one robust step.
 
     Skin the 729 vertices with Google's 4-joint weights, then linearize perspective
-    about the GMR estimate. Residuals are in mm at the face, independent of ROI size.
+    about the Hybrid estimate. Residuals are in mm at the face, independent of ROI size.
     """
 
     def __init__(self, path, ids):
@@ -70,7 +70,7 @@ class LandmarkFit:
         self.trust[(groups["upper_lip"] + groups["lower_lip"]) > 0] = 2.1
         self.trust[EYE_RIMS] = 5.0
         self.trust[LIP_RIMS] = 4.0
-        # Preserve all remaining coefficients from GMR. The low-energy tail is
+        # Preserve all remaining coefficients from Hybrid. The low-energy tail is
         # intentionally excluded from the online solve to avoid fitting pixel noise.
         self.active = np.r_[0:20, 100:120, 200:252, 350:358]
         self.basis = np.ascontiguousarray(self.expr[self.active].T.reshape(len(ids), 3, -1) * 1000)
@@ -152,7 +152,7 @@ class LandmarkFit:
         return points, R, pose[1], world[1]
 
     def linearize(self, g, reused):
-        # The prior and identity mean are fixed until the next GMR update.
+        # The prior and identity mean are fixed until the next estimate.
         # Cache only the projection geometry, never image residuals or fitted motion.
         if reused and self._linear_prior is g:
             return self._linear_geometry

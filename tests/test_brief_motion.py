@@ -11,7 +11,6 @@ from src import pipeline, response
 from src.calibration import Calibrator, Profile
 from src.cheeks import EDGE_Q, EDGE_X, OUTER_X, PATCH_X, QUALITY
 from src.outputs import INDEX, Motion
-from src.pipeline import Pipeline
 from src.resample import INITIAL_DELAY, MIN_SPACING, PERIOD, Output
 
 
@@ -130,23 +129,6 @@ def test_contact_supports_only_a_measured_drop_and_keeps_corner_sign():
     assert out.corners[1] == 0.12
     m.blend[response.PUCKER] = 0.71
     assert response.refine(m, p).blend[response.FROWN[0]] == 0.044
-
-
-def test_salvage_only_completed_recent_work_on_a_clear_pipeline(monkeypatch):
-    monkeypatch.setattr("src.pipeline.time.perf_counter", lambda: 1.0)
-    for age, has_prior, backlog, keep in (
-        (0.089, True, False, True),
-        (0.089, False, False, False),
-        (0.089, True, True, False),
-        (0.14, True, False, False),
-    ):
-        pipe = Pipeline(None, threading.Event(), 60, live=True)
-        if backlog:
-            pipe.frames.put((None, 0.99))
-        obs = SimpleNamespace(prior={} if has_prior else None)
-        pipe.ready.put((None, 1 - age, 1, 0, obs))
-        pipe.ready.put((None, 0.97, 2, 0, obs))
-        assert pipe.pull(pipe.ready)[2] == (1 if keep else 2)
 
 
 @pytest.mark.parametrize("late_ms", [0, 5, 14, 17, 19, 22, 24])

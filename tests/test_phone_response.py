@@ -15,7 +15,6 @@ from src.comparison import Capture
 from src.exposure import Exposure, Setting
 from src.iphone import parse_packet
 from src.outputs import INDEX, Motion
-from src.pipeline import Pipeline
 from src.resample import between
 from src.response import apply, native_profile, reflect
 from src.vts_direct import values
@@ -236,17 +235,3 @@ def test_video_or_inactive_exposure_never_opens_control(
         runtime, "Exposure", lambda path: pytest.fail("unexpected control")
     )
     assert runtime.Reader(src, threading.Event()).configure_exposure() is None
-
-
-def test_camera_overrun_keeps_recent_frames_and_archive_keeps_all(monkeypatch):
-    monkeypatch.setattr("src.pipeline.time.perf_counter", lambda: 5.0)
-    for live in [False, True]:
-        pipeline = Pipeline(None, threading.Event(), live=live)
-        q = queue.Queue()
-        for t in (4.7, 4.88, 4.95, 4.98):
-            q.put((None, t))
-        assert pipeline.pull(q)[1] == (4.95 if live else 4.7)
-        assert pipeline.pull(q)[1] == (4.98 if live else 4.88)
-        q.put((None, 4.0))
-        if live:
-            assert pipeline.pull(q)[1] == 4.0

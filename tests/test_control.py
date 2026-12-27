@@ -78,25 +78,42 @@ def test_auth_and_input_validation(window):
     assert request(w, "set_tracking", {"enabled": True, "path": "x"})[0] == 400
     assert request(w, "set_tuning", {"strength": 251})[0] == 400
     assert request(w, "set_input", {"source": -1})[0] == 400
-    assert request(w, "set_input", {"source": 1000, "preset": "fast"})[0] == 409
+    assert request(w, "set_input", {"source": 1000})[0] == 409
     assert request(w, "set_sending", {"enabled": True})[0] == 409
     assert request(w, "set_tuning", {"gains": {"jawOpen": 128, "unknown": 10}})[0] == 409
     assert request(w, "parameters")[1]["gains"]["jawOpen"] == 100
     assert request(w, "set_tuning", {"gains": {"jawOpen": -1}})[0] == 400
-    assert w.worker is None and w.preset.currentIndex() == 0
+    assert w.worker is None and not hasattr(w, "preset")
     assert request(w, "expressions")[0] == 409
     assert "device-path" not in str(request(w, "sources"))
+    assert request(w, "status")[1]["preset"] == "hybrid"
     assert "vram_mib" in request(w, "status")[1]
+
+
+def test_hybrid_neutral_and_fixed_input(window):
+    w = window
+    assert not hasattr(w, "preset")
+    assert w.profile is w.profiles["device-path|hybrid"]
+    w.profile.geometry_neutral = [0.] * 83
+    assert w.control.status()["lip_contact_enabled"]
+    assert request(w, "set_input", {"preset": "edge"})[0] == 400
+    assert "presets" not in w.control.operation("sources", {})
+    assert w.profile is w.profiles["device-path|hybrid"]
+    assert w.control.status()["lip_contact_enabled"]
 
 
 def test_bridge_controls_desktop(window):
     w = window
-    assert tuple(p[0] for p in app.PRESETS) == gnm_mcp.PRESET_IDS
+    assert not hasattr(gnm_mcp, "PRESET_IDS")
 
     def call(name, **args):
         return run_client(gnm_mcp.call_api, name, args)
 
-    call("set_input", source=1, preset="compact", fps=30)
+    assert call("status")["hybrid_correction"] and not call("status")["lip_contact_enabled"]
+    call("set_mapper", mode="bundled", hybrid_correction=False)
+    assert not call("status")["hybrid_correction"]
+    assert request(w, "set_mapper", {"mode": "personal", "hybrid_correction": True})[0] == 409
+    call("set_input", source=1, fps=30)
     assert w.source.currentIndex() == 1 and w.limit.currentIndex() == 1
     call("set_input", source=0)
     gains = {"jawOpen": 110, "GNMXRCheekSuckLeft": 30, GNM_NAMES[0]: 144}
@@ -107,12 +124,13 @@ def test_bridge_controls_desktop(window):
     call("set_mapper", mode="bundled")
     assert w.mapper_override.bundled
     assert request(w, "set_mapper", {"mode": "personal"})[0] == 409
-    assert w.mapper_override.bundled and "use_saved_mapper" not in w.cfg
+    assert w.mapper_override.bundled and w.cfg["use_saved_mapper"]
+    assert call("status")["hybrid_correction"]
     call("set_mapper", mode="standard")
     assert w.mapper_override is None
     assert call("set_tracking", enabled=True)["tracking"] == "waiting"
     original = w.worker
-    assert original.preset == "compact" and original.limit == 30
+    assert original.limit == 30
     call("set_tracking", enabled=True)
     assert w.worker is original
     assert request(w, "set_input", {"source": 1})[0] == 409

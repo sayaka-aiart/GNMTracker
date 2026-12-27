@@ -22,7 +22,7 @@ def main():
     parser.add_argument("--camera", required=True)
     name = parser.parse_args().camera
     (src,) = [s for s in cameras() if s.name == name]
-    tracker = Tracker("edge")
+    tracker = Tracker()
     cancel = threading.Event()
     reader = Reader(src, cancel, max_seconds=10)
     times = []

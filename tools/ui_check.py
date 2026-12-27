@@ -76,7 +76,7 @@ def main():
             patch("src.app.LEGACY_CONFIG", Path(temp)),
         ):
             w = Window(new_config)
-        assert w.windowTitle().startswith("GNM Tracker 0.52.4")
+        assert w.windowTitle().startswith("GNM Tracker 0.53.0")
         assert app.applicationName() == "GNM Tracker"
         assert w.routes() == [Route(expressive=True)]
         w.mode.setCurrentIndex(2)
@@ -120,10 +120,8 @@ def main():
             w.start.mapTo(w, w.start.rect().center()).y()
             > w.view.mapTo(w, w.view.rect().bottomLeft()).y()
         )
-        for index in (3, 4, 0):
-            w.preset.setCurrentIndex(index)
-            assert w.preset.toolTip()
-        assert "VRAM" in w.inference.text()
+        assert not hasattr(w, "preset")
+        assert "Hybrid" in w.inference.text()
         w.resize(950, 638)
         grab(w, "small")
         assert not w.openxr.isVisible() and not w.openxr.isChecked()
@@ -159,7 +157,7 @@ def main():
         assert "うち補間" in w.net.text()
         assert 33 <= w.last.playout_ms <= 84 and "自動調整" in w.net.toolTip()
         assert 1 <= w.last.refreshes <= w.last.history <= 30
-        assert "3D推論" in w.inference.text()
+        assert "Hybrid" in w.inference.text()
         assert w.last.motion.cheeks.shape == (2,)
         assert tuple(w.levels.cheeks) == tuple(w.last.motion.cheeks)
         packet = sock.recv(4096)
@@ -175,7 +173,7 @@ def main():
         until(lambda: w.last.sent > sent + 10)
         assert "Tracking" in w.fps.text() and "Input" in w.res.text()
         assert "interpolated" in w.net.text() and "adaptive" in w.net.toolTip()
-        assert "3D inference" in w.inference.text()
+        assert "Hybrid" in w.inference.text()
         grab(w, "live-english")
         w.language_button.click()
         assert w.worker is worker and w.send.isChecked() and "うち補間" in w.net.text()
@@ -354,10 +352,10 @@ def main():
         assert restored.geometry_keys == ("BrowInnerYL", "MouthWidth")
         restored.close()
         assert old_prefs.read_bytes() == old_contents
-        assert (migration / "settings-v052.json").exists()
+        assert (migration / "settings-v053.json").exists()
         assert prev.read_text(encoding="utf8") == data
         saved = json.loads(
-            (new_config / "settings-v052.json").read_text(encoding="utf8")
+            (new_config / "settings-v053.json").read_text(encoding="utf8")
         )
         assert saved["interpolate"]
         assert saved["profiles"]["test|0"]["cheek_full"] == [3.4, 4.8]

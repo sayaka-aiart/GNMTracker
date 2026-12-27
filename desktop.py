@@ -18,29 +18,6 @@ sys.path.insert(0, str(ROOT))
 LOG = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "GNMTracker"
 
 
-def check_prior_reuse(tracker, image, mode):
-    """Exercise the real detector-to-tracker crop transition and refresh policy."""
-    tracker.reset()
-    adaptive = mode in ("edge", "fast", "compact")
-    reused = False
-    consecutive = 0
-    for frame in range(7):
-        result = tracker.process(image, frame / 30)
-        if result is None:
-            raise RuntimeError(f"{mode}: lost synthetic face at frame {frame}")
-        if result.refreshed:
-            consecutive = 0
-        else:
-            consecutive += 1
-            if frame == 0 or not adaptive or consecutive > 2:
-                raise RuntimeError(f"{mode}: unexpected prior reuse at frame {frame}")
-            reused = True
-    # Cropping and per-GPU TensorRT tactics can shift the first reusable frame.
-    if adaptive and not reused:
-        raise RuntimeError(f"{mode}: no prior reused across seven stationary frames")
-    return reused
-
-
 def check(ui):
     Qt = importlib.import_module("PySide6.QtCore").Qt
     tracker = importlib.import_module("src.tracker")
@@ -72,7 +49,11 @@ def check(ui):
         report["comparison"] = "64 channels, offline at startup"
         mapper_ui = importlib.import_module("src.mapper_ui")
         mapper = mapper_ui.MapperDialog(w)
-        assert w.mapper_override is None and not mapper.use.isEnabled()
+        assert not hasattr(w, "preset") and not hasattr(w, "model_button")
+        assert w.mapper_override.bundled and w.mapper_override.teacher
+        assert mapper.modes.checkedId() == mapper_ui.BUNDLED and mapper.teacher.isChecked()
+        mapper.choose(mapper_ui.STANDARD)
+        assert mapper.use.isEnabled()
         mapper.choose(mapper_ui.BUNDLED)
         assert mapper.use.isEnabled() and mapper.model.approved.any()
         report["bundled_mapper_channels"] = int(mapper.model.approved.sum())
@@ -91,49 +72,32 @@ def check(ui):
         assert probe.predict(x[0]).shape == (52,) and not probe.approved.any()
         mapper.show_model(probe)
         assert mapper.table.rowCount() == 52
-        report["expression_mapper"] = "383 to 52, synthetic fit/load passed, off at startup"
+        report["expression_mapper"] = "383 to 52, synthetic fit/load passed, bundled Hybrid correction enabled"
         mapper.close()
         report["window"] = w.windowTitle()
         report["cameras_found"] = sum(s.camera for s in w.sources)
         report["av"] = importlib.import_module("av").__version__
-        presets = {mode for mode, _, _ in ui.PRESETS}
-        if "GNM_TEST_PRESETS" in os.environ:
-            selected = set(os.environ["GNM_TEST_PRESETS"].split(","))
-            if not selected or not selected <= presets:
-                raise RuntimeError("Invalid tracking modes for self-test")
-            presets = selected
-        for mode, _, _ in ui.PRESETS:
-            if mode not in presets:
-                continue
-            t = tracker.Tracker(mode)
+        t = tracker.Tracker()
+        try:
             cap = tracker.cv2.VideoCapture(str(ui.SAMPLES[0]))
             ok, im = cap.read()
             cap.release()
             assert ok
-            f = t.process(im)
-            assert (
-                f and len(f.points) == 729 and len(f.xr) == 68 and b"jawOpen-" in f.motion.packet()
+            for i in range(7):
+                f = t.process(im, i / 30)
+                assert f and f.hybrid and f.refreshed and len(f.points) == 729
+                assert len(f.xr) == 68 and b"jawOpen-" in f.motion.packet()
+                assert f.motion.cheek_sample.shape == (2, 10) and f.motion.cheeks.shape == (2,)
+                assert f.motion.xr.shape == (22,) and f.expression.shape == (383,)
+                assert f.motion.geometry_sample.raw.shape == (83,)
+            report["hybrid"] = dict(
+                geometry=83, openxr=len(f.xr), openxr_separate=len(f.motion.xr),
+                landmarks=len(f.points), channels=len(f.motion.blend), residual=f.after,
+                cheeks=len(f.motion.cheeks), cpu_prior=True,
             )
-            assert f.motion.cheek_sample.shape == (2, 10) and f.motion.cheeks.shape == (2,)
-            assert f.motion.xr.shape == (22,)
-            assert f.expression.shape == (383,)
-            assert f.motion.geometry_sample.raw.shape == (83,)
-            report[mode] = dict(
-                geometry=83,
-                openxr=len(f.xr),
-                openxr_separate=len(f.motion.xr),
-                landmarks=len(f.points),
-                channels=len(f.motion.blend),
-                residual=f.after,
-                cheeks=len(f.motion.cheeks),
-            )
-            reused = check_prior_reuse(t, im, mode)
-            streaming = isinstance(t.gmr.backend, tracker.StreamedGMR)
-            assert streaming == (mode in ("edge", "compact"))
-            report[mode]["streaming"] = streaming
-            report[mode]["reused_prior"] = reused
+        finally:
             t.close()
-            del t
+        del t
         w.source.setCurrentIndex(
             next(i for i, s in enumerate(w.sources) if s.path == str(ui.SAMPLES[0]))
         )
@@ -161,9 +125,8 @@ def check(ui):
 def run():
     LOG.mkdir(parents=True, exist_ok=True)
     test = "--self-test" in sys.argv
-    # A model download can run the smoke test while the main window is open.
-    setup_test = test and "GNM_TEST_PRESETS" in os.environ and not os.environ.get("GNM_MANAGED_MODELS")
-    path = ROOT / "runtime/setup.log" if setup_test else LOG / "startup-v052.log"
+    setup_test = test and os.environ.get("GNM_INSTALL_TEST") == "1"
+    path = ROOT / "runtime/setup.log" if setup_test else LOG / "startup-v053.log"
     sys.stdout = sys.stderr = path.open("a" if setup_test else "w", encoding="utf-8", buffering=1)
     try:
         if getattr(sys, "frozen", False):
@@ -179,7 +142,7 @@ def run():
             ctypes.windll.user32.MessageBoxW(
                 None,
                 "起動できませんでした。 / GNM Tracker could not start.\n"
-                "ログ / Log  " + str(LOG / "startup-v052.log"),
+                "ログ / Log  " + str(LOG / "startup-v053.log"),
                 "GNM Tracker",
                 16,
             )

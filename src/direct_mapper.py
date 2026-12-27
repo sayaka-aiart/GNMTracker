@@ -17,6 +17,8 @@ from .mapper_data import INPUTS, TRAIN_FILE
 from .outputs import INDEX, NAMES
 from .regional import LID_SHAPE, SQUINT
 from .response import BLEND
+from .teacher_response import Recovery
+from . import lip_contact
 
 MODEL_SCHEMA = "gnm-head-v4/direct-arkit/1"
 INTERACTION_SCHEMA = "gnm-head-v4/direct-arkit/2"
@@ -291,13 +293,23 @@ class MapperEyelids:
         self.reset()
 
     def reset(self):
+        self._reset_smoothing()
+        self.recovery = Recovery()
+        self.contact = lip_contact.Contact()
+
+    def _reset_smoothing(self):
         self.stamp = None
         self.previous = None
         self.chew.reset()
 
     def update(self, values, now, smooth, *, measurement=None, neutral=None):
-        if values is None or now is None or not smooth:
+        if values is None or now is None:
             self.reset()
+            return
+        if not smooth:
+            # Lip motion and blink recovery need the preceding observation even
+            # if the user disables temporal smoothing of the Mapper output.
+            self._reset_smoothing()
             return
         dt = now - self.stamp if self.stamp is not None else 0
         if 0 < dt < 0.10:
@@ -388,10 +400,11 @@ class MapperHold:
 class MapperOverride:
     """Replace only selected ARKit outputs. Keep independent, local rig controls."""
 
-    def __init__(self, model, trial=False, *, bundled=False):
+    def __init__(self, model, trial=False, *, bundled=False, teacher=True):
         self.model = model
         self.trial = trial
         self.bundled = bundled
+        self.teacher = bundled and not trial and teacher
         self.mask = model.trained.copy() if trial else model.approved.copy()
         # Keep a measured eye axis if either opposing direction lacks labels.
         for a, b in GAZE.reshape(-1, 2):
@@ -401,7 +414,7 @@ class MapperOverride:
         if not self.mask.any():
             raise ValueError("採用できる項目がありません。標準のままか、試験出力を選べます。")
 
-    def apply(self, standard, expression, profile, *, eyelids=None, now=None, measurement=None):
+    def apply(self, standard, expression, profile, *, eyelids=None, now=None, measurement=None, hybrid=False):
         y = self.model.predict(expression)
         if eyelids is not None:
             # predict() returns a fresh array. Filter before mirroring, gains
@@ -415,6 +428,14 @@ class MapperOverride:
             )
         if y is None:
             return standard
+        if hybrid and self.teacher and measurement is not None and eyelids is not None:
+            # Advanced indexing copies the prediction. Preserve the filter's
+            # state, raw training targets, unselected channels and rig controls.
+            native = y[BLEND]
+            eyelids.recovery.apply(native, measurement, now)
+            if self.native[lip_contact.CLOSE] and self.native[lip_contact.JAW]:
+                eyelids.contact.apply(native, measurement, profile.geometry_neutral, now)
+            y = native[BLEND]
         gains = np.asarray(profile.gains)
         if profile.iphone_axes:
             mask = self.mask

@@ -410,7 +410,8 @@ class CompareDialog(QDialog):
         self.training = CheckBox("学習用データも保存")
         self.training.setChecked(True)
         self.training.setToolTip(
-            "比較中のGNM表情係数383個と同期したiPhoneの52項目を、保存時にNPZに書き出します。"
+            "Webカメラの729点・表情383係数・頭部姿勢・両眼の視線を、"
+            "iPhoneの52項目・頭部姿勢・視線と同期してNPZに保存します。映像・音声は含みません。"
         )
         self.export = button("CSV を保存", "send", self.save)
         self.training.toggled.connect(self.update_controls)
@@ -673,7 +674,13 @@ class CompareDialog(QDialog):
                 "requested_fps": source.size[2] if source.camera else None,
                 "camera_status": preview.camera_status if source.camera else "",
                 "tracking_limit": worker.limit,
-                "preset": worker.preset,
+                "preset": "hybrid",
+                "hybrid_mp_teacher": bool(
+                    getattr(self.main.mapper_override, "teacher", False)
+                ),
+                "hybrid_lip_contact": bool(
+                    getattr(self.main.mapper_override, "teacher", False)
+                ) and self.main.profile.geometry_neutral is not None,
                 "iphone_axes": self.main.profile.iphone_axes,
                 "expression_response": self.main.profile.expression_response,
                 "mapper": ("standard" if self.main.mapper_override is None else
@@ -819,16 +826,23 @@ class CompareDialog(QDialog):
                 training=self.training.isChecked(),
             )
             message = "CSVを保存しました"
+            details = str(path)
             if self.training.isChecked():
                 meta = json.loads((path / "comparison.json").read_text(encoding="utf8"))
-                pairs = meta["mapper_training"]["pairs"]
+                training = meta["mapper_training"]
+                pairs = training["pairs"]
                 message = (phrase("CSVと学習用の {0} 組を保存しました", f"{pairs:,}") if pairs else
                            "CSVのみ保存しました。同期できる表情係数とiPhone値がありません")
+                if training.get("landmarks"):
+                    details = phrase(
+                        "729点・383係数・頭部姿勢・視線  {0} 組\niPhoneの全軸が揃った頭部姿勢  {1} 組、両眼の視線  {2} 組",
+                        f"{pairs:,}", f"{training['iphone_head_pairs']:,}", f"{training['iphone_gaze_pairs']:,}",
+                    ) + "\n" + str(path)
         except OSError as exc:
             self.note.setText(phrase("保存できませんでした。保存先をご確認ください。") + str(exc)[:90])
             return
         self.note.setText(phrase("{0}　{1}", message, literal(str(path))))
-        self.note.setToolTip(str(path))
+        self.note.setToolTip(details)
 
     def filter_rows(self, index):
         first = None

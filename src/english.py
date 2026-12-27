@@ -11,19 +11,9 @@ ENGLISH = {
     "・": ", ",
     "、": ", ",
     # Tracking and output
-    "軽量  ·  Edge": "Light  ·  Edge",
-    "GPUメモリを節約。3Dモデルの一部を必要な時に転送します。\n開始時の空きVRAMが3 GB以上なら、GPUに置く量を自動で増やして遅延を減らします。": (
-        "Loads parts of the 3D model on demand to save VRAM.\nWith 3 GB or more free at startup, more data stays on the GPU to reduce latency."
-    ),
-    "高精度  ·  ViT-L": "High accuracy  ·  ViT-L",
-    "大きな特徴点モデルと3Dモデルを毎フレーム実行します。": "Runs the larger landmark model and the 3D model on every frame.",
-    "毎フレーム  ·  Edge": "Every frame  ·  Edge",
-    "Edgeと3Dモデルを毎フレーム実行します。": "Runs Edge and the 3D model on every frame.",
-    "最小VRAM  ·  Edge": "Minimum VRAM  ·  Edge",
-    "転送時間が増える代わりに、GPUメモリの使用量をさらに抑えます。": "Reduces VRAM use further at the cost of longer transfers.",
-    "速度優先  ·  Edge": "Speed  ·  Edge",
-    "3Dモデル全体を常にGPUに置きます。空きVRAMが少なく「軽量」が遅いときに選びます。": (
-        "Keeps the full 3D model on the GPU. Try this if Light is slow with little VRAM free."
+    "MP学習＋唇の接触補正": "MP and lip contact correction",
+    "正面登録後は唇3か所の間隔から閉じ残りも補正します。追跡中にMediaPipeは動作しません。": (
+        "After neutral calibration, checks three lip gaps for contact. MediaPipe is not run during tracking."
     ),
     "映像取得から表情の計算までの時間です。補間出力の待ち時間は含みません。": (
         "Time from frame capture to expression estimates. Excludes the wait for interpolated output."
@@ -52,12 +42,9 @@ ENGLISH = {
     "60 fps のカメラ入力時だけ固定し、停止時に元の露出モードに戻します。暗いときは照明を増やすか「露出を変更しない」を選んでください。非対応機種では元の設定で続行します。": (
         "Locks exposure for 60 fps cameras only. Stopping restores the previous mode. If the image is dark, add light or select Keep camera exposure. Unsupported cameras keep their current settings."
     ),
-    "VRAM目安はRTX 4070でのデモ再生時の参考値です。\n追跡中は直近30枚のうち3D推論を実行した枚数を表示します。特徴点は毎回検出します。": (
-        "VRAM estimates are based on demo playback on an RTX 4070.\nWhile tracking, this shows how many of the last 30 frames used 3D inference. Landmarks are detected on every frame."
-    ),
     "推論モデル": "Model",
-    "実追跡の上限です。60 fps 入力では「軽量 · Edge」と追跡上限「60 fps」を推奨します。": (
-        "Maximum tracking rate. For 60 fps input, use Light · Edge with a 60 fps limit."
+    "実追跡の上限です。60 fps 入力では追跡上限「60 fps」を推奨します。": (
+        "Maximum tracking rate. For 60 fps input, use a 60 fps limit."
     ),
     "追跡上限": "FPS limit",
     "登録を解除": "Clear calibration",
@@ -136,11 +123,6 @@ ENGLISH = {
     "デモ {0}   /   GNM サンプル": "Demo {0}   /   GNM sample",
     "動画を選択": "Select video",
     "動画 (*.mp4 *.mkv *.avi *.mov *.webm *.m4v)": "Videos (*.mp4 *.mkv *.avi *.mov *.webm *.m4v)",
-    "VRAM目安   750〜1,070 MiB": "Est. VRAM   750–1,070 MiB",
-    "VRAM目安   525 MiB": "Est. VRAM   525 MiB",
-    "VRAM目安   1,150 MiB": "Est. VRAM   1,150 MiB",
-    "VRAM目安   1,140 MiB": "Est. VRAM   1,140 MiB",
-    "VRAM目安   1,940 MiB": "Est. VRAM   1,940 MiB",
     "正面": "Neutral",
     "を登録済み": " calibrated",
     "。頬の調整には正面を再登録してください。": ". Repeat Neutral before calibrating cheeks.",
@@ -213,8 +195,6 @@ ENGLISH = {
     "トラッキング中": "Tracking",
     "入力  {0} fps": "Input  {0} fps",
     "実入力  {0} fps": "Capture  {0} fps",
-    "3D推論   {0} / {1} 枚": "3D inference   {0} / {1} frames",
-    "3D推論   —": "3D inference   —",
     "映像の入力サイズと読み取り速度": "Input resolution and capture rate",
     "口 {:+.2f} / {:+.2f}   顎 {:+.2f} / {:+.2f}": "Mouth {:+.2f} / {:+.2f}   Jaw {:+.2f} / {:+.2f}",
     "UDP   送信エラー・再試行中": "UDP   Send failed · Retrying",
@@ -515,8 +495,10 @@ ENGLISH = {
     "比較を開始": "Start comparison",
     "ライブに戻る": "Back to live",
     "学習用データも保存": "Include training data",
-    "比較中のGNM表情係数383個と同期したiPhoneの52項目を、保存時にNPZに書き出します。": (
-        "Also saves an NPZ file with 383 GNM coefficients synchronized to the 52 iPhone channels."
+    "Webカメラの729点・表情383係数・頭部姿勢・両眼の視線を、"
+    "iPhoneの52項目・頭部姿勢・視線と同期してNPZに保存します。映像・音声は含みません。": (
+        "Save 729 webcam landmarks, 383 expression coefficients, head pose and both eyes' rotations "
+        "in an NPZ file synchronized with 52 iPhone channels, head pose and gaze. No video or audio."
     ),
     "CSV を保存": "Save CSV",
     "記録時間": "Duration",
@@ -588,6 +570,10 @@ ENGLISH = {
     "保存先に比較用フォルダーを新規作成します": "Choose where to create the comparison folder",
     "CSVを保存しました": "CSV saved",
     "CSVと学習用の {0} 組を保存しました": "Saved CSV and {0} training pairs",
+    "729点・383係数・頭部姿勢・視線  {0} 組\niPhoneの全軸が揃った頭部姿勢  {1} 組、両眼の視線  {2} 組": (
+        "729 landmarks, 383 coefficients, head pose and gaze in {0} pairs\n"
+        "Complete iPhone head pose in {1} pairs and both eyes in {2} pairs"
+    ),
     "CSVのみ保存しました。同期できる表情係数とiPhone値がありません": "CSV only. No synchronized GNM and iPhone values were available",
     "保存できませんでした。保存先をご確認ください。": "Could not save. Check the destination. ",
     "度": "Degrees",
@@ -762,11 +748,6 @@ ENGLISH = {
     "固定露出を利用できません": "Fixed exposure unavailable",
     "現在のちらつき防止設定を取得できません": "Cannot read the anti-flicker setting",
     "カメラの設定を元に戻せませんでした　": "Could not restore camera settings. ",
-    "省メモリ用の3Dモデルが一致しません。速度優先のEdgeを選択してください。": "The low-memory 3D model does not match. Select Speed · Edge.",
-    "GPUメモリ上限を設定できません。": "Cannot set the GPU memory limit.",
-    "省メモリ用の3Dモデルを読み込めません。": "Cannot load the low-memory 3D model.",
-    "省メモリ用の3D推論を開始できません。メインメモリとGPUの空きを確認してください。": "Cannot start low-memory 3D inference. Check free RAM and VRAM.",
-    "省メモリ用の3Dモデルが見つかりません。速度優先のEdgeを選択してください。": "Cannot find the low-memory 3D model. Select Speed · Edge.",
     "両方のデータが必要です。接続と顔の検出を確認してください。": "Both data streams are required. Check connection and face detection.",
     "両方で同時に3秒以上、まばたきや口の開閉を試してください。": "Blink or open and close your mouth for at least 3 seconds with both devices tracking.",
     "同期の手掛かりが不足しています。間隔を変えてまばたき・口の開閉を数回行ってください。": (

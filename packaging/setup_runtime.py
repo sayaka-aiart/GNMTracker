@@ -18,10 +18,7 @@ from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from src.model_sets import (
-    BASE, EXTRAS, available, complete, engine_files, installed, inventory, missing,
-    required_files,
-)
+from src.model_sets import ENGINE, complete, inventory
 
 STATE = ROOT / "runtime"
 RUNTIME = Path(sys.executable).resolve().parents[1]
@@ -29,7 +26,7 @@ LOCK = ROOT / "packaging/windows.lock"
 MODEL_LOCK = ROOT / "packaging/models.lock"
 CONVERTER_LOCK = ROOT / "packaging/converter.lock"
 BUILDER_LOCK = ROOT / "packaging/builders.lock"
-VERSION = "0.52.4"
+VERSION = "0.53.0"
 
 
 def digest(path):
@@ -180,17 +177,17 @@ def device():
 
 
 def model_key(gpu, runtime_key, locks):
-    # Changes to tracking UI or app version alone never invalidate GPU engines.
-    h = hashlib.sha256(b"GNM-v4-TRT-mixed-v1\0" + gpu + b"\0" + runtime_key.encode("ascii"))
+    # Changes to tracking UI or app version alone never invalidate the GPU engine.
+    h = hashlib.sha256(b"GNM-Hybrid-v4-TRT-v1\0" + gpu + b"\0" + runtime_key.encode("ascii"))
     for lock in locks:
         h.update(lock.read_bytes().replace(b"\r\n", b"\n"))
     return h.hexdigest()[:24]
 
 
-def build_engines(models, converter, keys):
-    print("Building TensorRT engines for this GPU. This may take several minutes.", flush=True)
+def build_engine(models, converter):
+    print("Building the TensorRT engine for this GPU. This may take several minutes.", flush=True)
     with (STATE / "setup.log").open("a", encoding="utf-8") as log, subprocess.Popen(
-        [sys.executable, "-u", "tools/build.py", *keys],
+        [sys.executable, "-u", "tools/build.py"],
         env={**os.environ, "GNM_TRACKER_MODELS": str(models),
              "GNM_CONVERTER": str(converter / "packages")},
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace",
@@ -203,84 +200,53 @@ def build_engines(models, converter, keys):
             raise RuntimeError("TensorRT engine build failed")
 
 
-def prepare_models(models, converter, keys, *, base):
+def prepare_models(models, converter):
     from tools.download import pinned_models, verified_model
     from tools.pack_head import pack_head
 
-    # Validate the entire lock before selecting this operation's downloads.
-    # The streaming engine needs the GMR checkpoint, not a resident GMR engine.
-    sources = {"gmr" if key == "gmr_stream" else key for key in keys}
-    if base:
-        sources.update(("head", "mapper", "detector"))
-    entries = {
-        label: spec for label, spec in pinned_models(MODEL_LOCK, models).items()
-        if label.partition("/")[0] in sources or (base and label == "edge/metadata.json")
-    }
+    entries = pinned_models(MODEL_LOCK, models)
     for n, (label, spec) in enumerate(entries.items(), 1):
         print(f"MODEL [{n}/{len(entries)}] {label}", flush=True)
         verified_model(*spec)
-    if base:
-        pack_head(models / "head/gnm_head.npz", models / "head",
-                  [entries["edge/metadata.json"][2].parent])
-    if not keys:
-        return
+    pack_head(models / "head/gnm_head.npz", models / "head",
+              [entries["edge/metadata.json"][2].parent])
     dependencies(CONVERTER_LOCK, converter, "CONVERTER ")
     restore_builders()
-    for key in keys:
-        # build.py skips existing plans, including a truncated or untested plan.
-        (models / engine_files(key)[1]).unlink(missing_ok=True)
-    build_engines(models, converter, keys)
+    (models / ENGINE).unlink(missing_ok=True)
+    build_engine(models, converter)
 
 
-def cleanup(models, converter, keys=BASE):
-    # Only setup-owned scratch space, after testing the selected engines.
+def cleanup(models, converter):
     from tools.download import SPECS
-    for key in keys:
-        if key == "gmr_stream":
-            key = "gmr"
-        (models / SPECS[key][-1] / "model.tflite").unlink(missing_ok=True)
-    if set(keys) <= set(BASE):
-        (models / "head/gnm_head.npz").unlink(missing_ok=True)
+    (models / SPECS["edge"][-1] / "model.tflite").unlink(missing_ok=True)
+    (models / "head/gnm_head.npz").unlink(missing_ok=True)
     for folder, parent in ((models / "conversion", models), (converter, RUNTIME)):
         if folder.is_dir() and folder.resolve() == parent.resolve() / folder.name:
             shutil.rmtree(file_io_path(folder))
     remove_builders(RUNTIME, BUILDER_LOCK)
 
 
-def test_modes(modes):
-    print("Testing tracking modes: " + ", ".join(sorted(modes)), flush=True)
-    env = dict(os.environ, GNM_TEST_PRESETS=",".join(sorted(modes)))
-    # The new files are intentionally absent from the public manifest until this passes.
-    env.pop("GNM_MANAGED_MODELS", None)
+def test_hybrid():
+    print("Testing Hybrid with synthetic video", flush=True)
+    env = dict(os.environ, GNM_INSTALL_TEST="1")
     subprocess.run([sys.executable, "desktop.py", "--self-test"], env=env, check=True)
 
 
-def install_models(models, converter, group=None):
-    if group is None:
-        if complete(models):
-            print("REUSE models", flush=True)
-            test_modes({"edge"})
-            return
-        existing = installed(models, require_common=False)
-        keys = tuple(k for k in BASE if k not in existing)
-    else:
-        existing = installed(models)
-        if not set(BASE) <= existing:
-            raise RuntimeError("Open GNM Tracker to repair the base installation first")
-        keys = missing(existing, group)
-        if not keys:
-            return
-    prepare_models(models, converter, keys, base=group is None)
-    engines = existing.union(keys)
-    test_modes({"edge"} if group is None else available(engines) - available(existing))
-    sizes = inventory(models, sorted(engines))
+def install_models(models, converter):
+    if complete(models):
+        print("REUSE models", flush=True)
+        test_hybrid()
+        return
+    prepare_models(models, converter)
+    test_hybrid()
+    sizes = inventory(models)
     if not all(sizes.values()):
         raise RuntimeError("Empty tracking file")
     pending = models / ".pending"
     pending.write_text(json.dumps(sizes), encoding="ascii")
     pending.replace(models / ".complete")
     try:
-        cleanup(models, converter, keys)
+        cleanup(models, converter)
     except OSError as exc:
         print("Could not remove temporary conversion files:", exc, flush=True)
 
@@ -323,15 +289,8 @@ def main():
         if (not ready.is_file() or ready.read_text(encoding="ascii").strip() != token
                 or not complete(models) or not (RUNTIME / "packages").is_dir()):
             return 2
-        if len(args) == 2 and args[0] == "--add-models" and args[1] in EXTRAS:
-            with setup_lock():
-                install_models(models, converter, args[1])
-            return 0
         if args not in (["--launch"], ["--self-test"]):
             return 2
-        os.environ["GNM_MANAGED_MODELS"] = "1"
-        if args == ["--self-test"]:
-            os.environ["GNM_TEST_PRESETS"] = ",".join(sorted(available(installed(models))))
         runpy.run_path(str(ROOT / "desktop.py"), run_name="__main__")
         return 0
     ready.unlink(missing_ok=True)

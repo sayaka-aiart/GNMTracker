@@ -51,7 +51,7 @@ def _prescale_buffer(rh, rw, x, y, matrix):
         or (y and matrix[1, 1] * (y + 1) + matrix[1, 2] > 0)
     ):
         return np.zeros((rh, rw, 3), dtype=np.uint8)
-    # GLR and GMR run on separate threads. The affine result is always a
+    # The affine result is always a
     # new image, so this workspace can be reused immediately after warping.
     buf = getattr(_scratch, "pixels", None)
     if buf is None or buf.size < count:

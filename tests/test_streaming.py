@@ -1,6 +1,4 @@
-"""Budget, graph replay and timing guards for Mimic Track. No camera or CUDA inference."""
-
-import io
+"""Landmark graph replay and tracking deadlines."""
 
 import pytest
 
@@ -12,111 +10,6 @@ import tensorrt as trt
 
 from src import streaming
 from src.runtime import next_deadline
-from src.streaming import (
-    MIB,
-    CompactGMR,
-    StreamedGMR,
-    _PlanReader,
-    configure_budget,
-    free_vram_mib,
-    resident_levels,
-)
-
-
-class FakeEngine:
-    streamable_weights_size = 894 * MIB
-    weight_streaming_budget_v2 = None
-
-
-@pytest.mark.parametrize("backend,mib", [(StreamedGMR, 480), (CompactGMR, 256)])
-def test_weight_budget_in_bytes(monkeypatch, backend, mib):
-    monkeypatch.setattr(streaming, "free_vram_mib", lambda: None)
-    engine = FakeEngine()
-    assert backend.levels() == (mib,)
-    configure_budget(engine, *backend.levels())
-    assert engine.weight_streaming_budget_v2 == mib * MIB
-
-
-def test_residency_follows_free_memory_but_compact_never_grows(monkeypatch):
-    for free, levels in [
-        (None, (480,)),
-        (0, (480,)),
-        (3071, (480,)),
-        (3072, (650, 480)),
-        (4095, (650, 480)),
-        (4096, (800, 650, 480)),
-        (24000, (800, 650, 480)),
-    ]:
-        assert resident_levels(free) == levels
-        monkeypatch.setattr(streaming, "free_vram_mib", lambda value=free: value)
-        assert StreamedGMR.levels() == levels
-        assert CompactGMR.levels() == (256,)
-
-
-def test_unknown_free_memory_keeps_the_base_budget(monkeypatch):
-    def missing(name):
-        raise FileNotFoundError(name)
-
-    monkeypatch.setattr(streaming.ct, "WinDLL", missing)
-    assert free_vram_mib() is None
-
-
-@pytest.mark.parametrize(
-    "size,rejected,expected",
-    [(894, (), 800), (894, (800,), 650), (894, (800, 650), 480), (700, (), 650), (500, (), 480)],
-)
-def test_engine_falls_back_to_a_smaller_budget(monkeypatch, tmp_path, size, rejected, expected):
-    from types import SimpleNamespace
-
-    class Engine:
-        streamable_weights_size = size * MIB
-        weight_streaming_budget_v2 = 0
-        num_io_tensors = 0
-
-        def create_execution_context(self):
-            failed = self.weight_streaming_budget_v2 in [m * MIB for m in rejected]
-            return None if failed else object()
-
-    engine = Engine()
-    monkeypatch.setattr(
-        streaming.trt,
-        "Runtime",
-        lambda logger: SimpleNamespace(deserialize_cuda_engine=lambda reader: engine),
-    )
-    monkeypatch.setattr(streaming.cuda, "Stream", object)
-    plan = tmp_path / "plan"
-    plan.write_bytes(b"")
-    result = streaming._BudgetedEngine(plan, (800, 650, 480))
-    assert result.resident_mib == expected
-    assert engine.weight_streaming_budget_v2 == expected * MIB
-
-
-@pytest.mark.parametrize("amount", [0, -1, 894, 900])
-def test_invalid_budget_never_disables_streaming(amount):
-    engine = FakeEngine()
-    with pytest.raises(RuntimeError):
-        configure_budget(engine, amount)
-    assert engine.weight_streaming_budget_v2 is None
-
-
-def test_incompatible_plan_never_falls_back_to_full_allocation():
-    engine = FakeEngine()
-    engine.streamable_weights_size = 0
-    with pytest.raises(RuntimeError):
-        configure_budget(engine, 480)
-    assert engine.weight_streaming_budget_v2 is None
-
-
-def test_small_reads_and_seek():
-    stream = io.BytesIO(b"abcdefgh")
-    reader = _PlanReader(stream)
-    assert reader.read(3, None) == b"abc"
-    assert reader.seek(1, trt.SeekPosition.CUR)
-    assert reader.read(1, None) == b"e"
-    assert reader.seek(-2, trt.SeekPosition.END)
-    assert reader.read(1024, None) == b"gh"
-    assert reader.seek(0, trt.SeekPosition.SET)
-    assert reader.read(2, None) == b"ab"
 
 
 @pytest.mark.parametrize("fps", [20, 30, 60])
@@ -227,7 +120,7 @@ def test_static_replay_or_regular_engine_preserves_fresh_io(monkeypatch, fail):
 
 
 @pytest.mark.parametrize(
-    "case", ["ok", "unsupported", "alignment", "rejected", "capture_error", "gmr"]
+    "case", ["ok", "unsupported", "alignment", "rejected", "capture_error", "multiple_inputs"]
 )
 def test_landmark_mapping_keeps_fallback_valid(case):
     import ctypes as ct
@@ -241,7 +134,7 @@ def test_landmark_mapping_keeps_fallback_valid(case):
     gpu, engine = Mock(), Mock()
     engine.stream.ptr = 1
     engine.inputs = {"image": SimpleNamespace(dtype=np.uint8, shape=(1, 448, 448, 3))}
-    if case == "gmr":
+    if case == "multiple_inputs":
         engine.inputs["camera_to_image"] = SimpleNamespace(dtype=np.float32, shape=(1, 3, 3))
     engine.outputs = {"out": SimpleNamespace(dtype=np.float32, shape=(1, 729, 2))}
     engine.device = {k: Mock(ptr=0x1000) for k in (*engine.inputs, *engine.outputs)}
@@ -286,7 +179,7 @@ def test_landmark_mapping_keeps_fallback_valid(case):
             assert runner.mapped_image == (case == "ok")
             assert engine.device["image"].copy_from.call_count == int(case != "ok")
             engine.device["out"].copy_to.assert_called_once()
-        if case == "gmr":
+        if case == "multiple_inputs":
             gpu.cudaHostGetDevicePointer.assert_not_called()
     finally:
         runner.close()

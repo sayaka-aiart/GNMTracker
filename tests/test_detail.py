@@ -17,15 +17,14 @@ from src.detail import (
     SEAL,
     UPPER,
     LocalDetail,
-    PriorCache,
     check_layout,
 )
 from src.outputs import INDEX, Motion
 from src.paths import MODELS
 
 
-@pytest.mark.parametrize("model", ["edge", "large"])
-def test_layout(model):
+def test_layout():
+    model = "edge"
     meta = json.loads((MODELS / "engines" / model / "metadata.json").read_text(encoding="utf8"))
     ids = np.array(meta["signatures"][0]["tasks"][0]["landmarks"]["landmark_indices"])
     check_layout(ids)
@@ -166,28 +165,3 @@ def test_short_blink_and_mouth_response(hz):
     assert frame.blend[JAW] > 0.064 and frame.pose[7] > 9.0
     frame = c.step(Motion.rest(), 2 / hz)[0]
     assert frame.blend[BLINK[0]] < 0.02 and frame.blend[JAW] < 0.023
-
-
-def test_cache_guards_and_fast_local_motion():
-    cache = PriorCache()
-    v = np.ones(729, dtype=bool)
-    p = np.zeros((729, 2))
-
-    def use(pts=p, stamp=0.033):
-        return cache.reusable(pts, v, 200, 0.004, stamp)
-
-    assert not use()
-    cache.remember(object(), p, 0.0)
-    assert use(p + 0.2) and not use(p + 8)
-    assert not use(stamp=0.15) and not use(stamp=0.0)
-    for region in [UPPER[1], LOWER[0], IRIS[0], LIP_TOP, LIP_BOTTOM, [135]]:
-        moved = p.copy()
-        moved[region, 1] += 3.0
-        assert not use(moved)
-    v[UPPER[0, 0]] = False
-    assert not use()
-    v[:] = True
-    cache.age = 2
-    assert not use()
-    cache.clear()
-    assert not use()

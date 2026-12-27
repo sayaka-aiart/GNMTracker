@@ -27,8 +27,7 @@ from PySide6.QtWidgets import (
 )
 
 from .i18n import CheckBox, Message, joined, literal, phrase, retranslate, set_language, status, tr
-from .model_sets import active_presets, managed
-from .paths import CONFIG, LEGACY_CONFIG, MODELS, SAMPLES, modules
+from .paths import CONFIG, LEGACY_CONFIG, SAMPLES, modules
 
 modules()
 import numpy as np
@@ -69,36 +68,6 @@ def camera_profile(values=None):
     }
     return Profile(**(defaults | values)).validate()
 
-# Keep the v0.2 indices intact. Both streaming modes run the same Edge landmarks
-# and adaptive fitting pipeline as the resident "fast" preset.
-PRESETS = [
-    (
-        "edge",
-        "軽量  ·  Edge",
-        (
-            "GPUメモリを節約。3Dモデルの一部を必要な時に転送します。\n"
-            "開始時の空きVRAMが3 GB以上なら、GPUに置く量を自動で増やして遅延を減らします。"
-        ),
-    ),
-    (
-        "large",
-        "高精度  ·  ViT-L",
-        "大きな特徴点モデルと3Dモデルを毎フレーム実行します。",
-    ),
-    ("full", "毎フレーム  ·  Edge", "Edgeと3Dモデルを毎フレーム実行します。"),
-    (
-        "compact",
-        "最小VRAM  ·  Edge",
-        "転送時間が増える代わりに、GPUメモリの使用量をさらに抑えます。",
-    ),
-    (
-        "fast",
-        "速度優先  ·  Edge",
-        "3Dモデル全体を常にGPUに置きます。空きVRAMが少なく「軽量」が遅いときに選びます。",
-    ),
-]
-
-
 LATENCY_HELP = "映像取得から表情の計算までの時間です。補間出力の待ち時間は含みません。"
 
 
@@ -123,11 +92,11 @@ def latency_tip(samples, now):
 class Window(QMainWindow):
     def __init__(self, config_dir=CONFIG, *, default_language=None):
         super().__init__()
-        self.setWindowTitle("GNM Tracker 0.52.4  •  GNM Head")
+        self.setWindowTitle("GNM Tracker 0.53.0  •  GNM Head")
         self.setWindowIcon(QIcon(logo(96)))
         self.resize(1280, 800)
         self.setMinimumSize(945, 620)
-        self.prefs = Path(config_dir) / "settings-v052.json"
+        self.prefs = Path(config_dir) / "settings-v053.json"
         self.direct = None
         self.vmc = None
         self.cfg = {}
@@ -136,6 +105,7 @@ class Window(QMainWindow):
         self.use_second = False
         candidates = (
             self.prefs.name,
+            "settings-v052.json",
             "settings-v051.json",
             "settings-v050.json",
             "settings-v049.json",
@@ -196,6 +166,9 @@ class Window(QMainWindow):
             (d / name for d in directories for name in candidates if (d / name).is_file()),
             self.prefs,
         )
+        if not source.is_file():
+            self.cfg.update(use_saved_mapper=True,
+                            mapper_source="bundled", hybrid_teacher=True)
         if source.is_file():
             try:
                 data = json.loads(source.read_text(encoding="utf-8"))
@@ -216,6 +189,8 @@ class Window(QMainWindow):
                         axes.pop("roll", None)
                     if data.get("direct_basis") == "tracking":
                         data["direct_basis"] = "preview"
+                data.pop("preset", None)
+                data.pop("show_compact", None)
                 self.cfg = data
             except (ValueError, KeyError, TypeError, OSError, AttributeError):
                 traceback.print_exc()
@@ -279,7 +254,7 @@ class Window(QMainWindow):
         self.control_button.setToolTip("ローカルAPI と MCP の設定")
         self.language_button = button(Message("English", "日本語"), "", self.switch_language)
         self.language_button.setToolTip("表示言語を切り替え")
-        self.version_tag = label("    FACE TRACKING   /   0.52.4", "tag")
+        self.version_tag = label("    FACE TRACKING   /   0.53.0", "tag")
         self.compare_button.setIcon(icon("phone"))
         header = row(
             brand,
@@ -354,25 +329,17 @@ class Window(QMainWindow):
             "非対応機種では元の設定で続行します。"
         )
         b.addWidget(self.exposure)
-        self.preset = combo([label_ for _, label_, _ in PRESETS])
-        for i, (_, _, description) in enumerate(PRESETS):
-            self.preset.set_item_tip(i, description)
-        self.model_button = button(Message("モデル管理", "Models"), "", self.manage_models)
-        self.model_button.setVisible(managed())
-        self.show_compact = bool(self.cfg.get("show_compact", self.cfg.get("preset") == 3))
-        self.refresh_presets()
         self.limit = combo(["60 fps", "30 fps", "20 fps"])
         self.inference = label("", "micro")
-        self.inference.setToolTip(
-            "VRAM目安はRTX 4070でのデモ再生時の参考値です。\n"
-            "追跡中は直近30枚のうち3D推論を実行した枚数を表示します。特徴点は毎回検出します。"
-        )
+        self.inference.setToolTip(Message(
+            "GPUで729点を検出し、CPUで頭部姿勢・視線・頬・表情を推定します。",
+            "The GPU detects 729 landmarks. The CPU estimates head pose, gaze, cheeks and expression.",
+        ))
         b.addLayout(row(label("推論モデル", "micro"), None, self.inference))
         self.limit.setToolTip(
-            "実追跡の上限です。60 fps 入力では「軽量 · Edge」と追跡上限「60 fps」を推奨します。"
+            "実追跡の上限です。60 fps 入力では追跡上限「60 fps」を推奨します。"
         )
-        b.addWidget(self.preset)
-        b.addLayout(row(self.model_button, None, label("追跡上限"), self.limit))
+        b.addLayout(row(label("追跡上限"), None, self.limit))
         left.addWidget(rule())
         self.clear = action("reset", "登録を解除", self.clear_ref)
         b = section(2, "基準の登録", self.clear)
@@ -618,31 +585,8 @@ class Window(QMainWindow):
             self.preview_title.setVisible(self.width() >= 1040)
             self.version_tag.setVisible(self.width() >= 1100)
 
-    def refresh_presets(self):
-        # Preserve stable indices for settings, calibration and the local API.
-        self.available_presets = active_presets(MODELS, self.show_compact)
-        for i, (mode, _, _) in enumerate(PRESETS):
-            enabled = mode in self.available_presets
-            self.preset.model().item(i).setEnabled(enabled)
-            self.preset.view().setRowHidden(i, not enabled)
-        if PRESETS[self.preset.currentIndex()][0] not in self.available_presets:
-            self.preset.setCurrentIndex(0)
-
-    def manage_models(self):
-        if self.worker or not managed():
-            return
-        from .model_ui import ModelDialog
-
-        dialog = ModelDialog(self)
-        dialog.exec()
-        self.show_compact = dialog.compact.isChecked()
-        self.cfg["show_compact"] = self.show_compact
-        self.refresh_presets()
-        self.schedule()
-        dialog.deleteLater()
-
     def restore_controls(self):
-        for name in ("format", "limit", "preset", "mode"):
+        for name in ("format", "limit", "mode"):
             cb = getattr(self, name)
             idx = self.cfg.get(name, 0)
             if name == "mode" and self.cfg.get("corner_output") is True:
@@ -651,8 +595,6 @@ class Window(QMainWindow):
                 idx = cb.findData("direct")
             if not isinstance(idx, int) or idx not in range(cb.count()):
                 idx = 0
-            if name == "preset" and PRESETS[idx][0] not in self.available_presets:
-                idx = 0
             cb.setCurrentIndex(idx)
             cb.currentIndexChanged.connect(self.schedule)
         self.legacy.setChecked(bool(self.cfg.get("legacy", False)))
@@ -660,7 +602,6 @@ class Window(QMainWindow):
         self.format.currentIndexChanged.connect(self.show_exposure)
         self.exposure.currentIndexChanged.connect(self.change_exposure)
         self.source.currentIndexChanged.connect(self.selected)
-        self.preset.currentIndexChanged.connect(self.selected)
         self.mode.currentIndexChanged.connect(self.output_line)
         for check in (self.mirror, self.overlay, self.privacy):
             check.toggled.connect(self.display)
@@ -779,17 +720,7 @@ class Window(QMainWindow):
         return self.sources[i] if 0 <= i < len(self.sources) else None
 
     def idle_inference(self):
-        code, _, description = PRESETS[self.preset.currentIndex()]
-        self.preset.setToolTip(description)
-        self.inference.setText(
-            {
-                "edge": "VRAM目安   750〜1,070 MiB",
-                "compact": "VRAM目安   525 MiB",
-                "fast": "VRAM目安   1,150 MiB",
-                "full": "VRAM目安   1,140 MiB",
-                "large": "VRAM目安   1,940 MiB",
-            }[code]
-        )
+        self.inference.setText("Hybrid   GPU + CPU")
 
     def selected(self):
         self.idle_inference()
@@ -804,8 +735,7 @@ class Window(QMainWindow):
         self.source.setToolTip(self.source.titles[self.source.currentIndex()] if source else "")
         if cam:
             self.cfg["camera"] = source.path
-            # All Edge variants share the same camera calibration.
-            key = source.path + "|" + ("1" if self.preset.currentIndex() == 1 else "0")
+            key = source.path + "|hybrid"
             self.profile = self.profiles.setdefault(key, camera_profile())
         else:
             self.profile = Profile(expression_response=True)
@@ -918,7 +848,7 @@ class Window(QMainWindow):
             destinations=[asdict(d) for d in self.destinations],
             use_second=self.use_second,
         )
-        for k in ("format", "limit", "preset", "mode"):
+        for k in ("format", "limit", "mode"):
             self.cfg[k] = getattr(self, k).currentIndex()
         for k in ("mirror", "overlay", "privacy", "legacy", "interpolate", "openxr"):
             self.cfg[k] = getattr(self, k).isChecked()
@@ -1140,7 +1070,7 @@ class Window(QMainWindow):
         self.start.setObjectName("stop" if active else "primary")
         self.start.style().unpolish(self.start)
         self.start.style().polish(self.start)
-        for c in (self.source, self.reload, self.browse, self.preset, self.model_button, self.limit):
+        for c in (self.source, self.reload, self.browse, self.limit):
             c.setEnabled(not active)
         for c in (self.format, self.legacy, self.exposure):
             c.setEnabled(not active and bool(self.current() and self.current().camera))
@@ -1180,12 +1110,6 @@ class Window(QMainWindow):
         source = self.current()
         if source is None:
             return
-        preset = PRESETS[self.preset.currentIndex()][0]
-        if preset not in active_presets(MODELS, self.show_compact):
-            self.refresh_presets()
-            self.note(Message("モデル管理で使用できるモデルを確認してください。",
-                              "Check available models under Models."), True)
-            return
         self.error = ""
         self.running(True)
         self.badge.setText("準備中")
@@ -1199,7 +1123,6 @@ class Window(QMainWindow):
                 legacy=self.legacy.isChecked(),
                 exposure=self.profile.camera_exposure if source.camera else 0,
             ),
-            preset,
             self.profile,
             limit=[60, 30, 20][self.limit.currentIndex()],
         )
@@ -1311,8 +1234,10 @@ class Window(QMainWindow):
         self.fps.show_value(f"{f.fps:.1f}")
         self.ms.show_value(f"{f.ms:.1f}")
         camera = self.current() and self.current().camera
-        self.inference.setText(phrase("実入力  {0} fps", f"{f.input_fps:.1f}") if camera else
-                               phrase("3D推論   {0} / {1} 枚", f.refreshes, f.history) if tracked else "3D推論   —")
+        if camera:
+            self.inference.setText(phrase("実入力  {0} fps", f"{f.input_fps:.1f}"))
+        else:
+            self.idle_inference()
         self.res.setToolTip(status(f.camera_status) or "映像の入力サイズと読み取り速度")
         self.err.show_value(f"{f.error:.1f}" if tracked else "—")
         for l, v in zip(self.angles, f.motion.pose[:3]):

@@ -1,19 +1,15 @@
 """Cheek tracking regression on bundled synthetic videos, with no camera or UDP."""
 
-import argparse
 import json
 import sys
 from pathlib import Path
 
 BASE = Path(__file__).resolve().parents[1]
-parser = argparse.ArgumentParser(description=__doc__)
-parser.add_argument("mode", choices=["edge", "compact"], default="edge", nargs="?")
-parser.add_argument("--packaged", action="store_true")
-args = parser.parse_args()
-root = BASE / "dist/MimicTrack-0.5" if args.packaged else BASE
-sys.path[:0] = [str(root), str(root / "runtime"), str(BASE)]
-sys.dont_write_bytecode = True
+root = BASE
+sys.path.insert(0, str(root))
+from src.paths import modules
 
+modules()
 from src.calibration import Calibrator, Profile
 from src.cheeks import PUFF, SMILE
 from src.paths import ROOT, SAMPLES
@@ -21,7 +17,7 @@ from src.tracker import Tracker, cv2, np
 from tools.cheek_fixture import VISUAL_SMILES, deformation
 
 assert ROOT == root and len(SAMPLES) == 4
-outdir = BASE / "qa/v05"
+outdir = BASE / "qa/hybrid"
 outdir.mkdir(exist_ok=True, parents=True)
 
 
@@ -103,25 +99,11 @@ def check_clips(t, profiles):
             track.append((m.blend, m.pose, d.motion.blend[SMILE].max(), z.blend[PUFF], d.refreshed))
     assert len(track) == 400
     blend, pose, smile, personal, refresh = map(np.asarray, zip(*track))
-    baseline = BASE / f"qa/v03/{args.mode}.npz"
     result = {
         "frames": len(track),
-        "gmr_calls": int(refresh.sum()),
+        "cpu_estimates": int(refresh.sum()),
         "visual_smiles_by_clip": visual,
     }
-    if baseline.exists():
-        old = np.load(baseline)
-        prev = old["blend"]
-        mask = np.arange(52) != PUFF
-        rounded = np.rint(blend[:, mask] * 100)
-        before = np.rint(prev[:, mask] * 100)
-        result.update(
-            other_channels_checked=rounded.size,
-            other_channels_different=int(np.count_nonzero(rounded != before)),
-            max_pose_diff=float(np.abs(pose - old["signal"]).max()),
-            max_other_channels_diff=float(np.abs(blend[:, mask] - prev[:, mask]).max()),
-            previous_peak=int(np.rint(prev[:, PUFF].max() * 100)),
-        )
     for tag, scores in [("default", blend[:, PUFF]), ("registered", personal)]:
         wire = np.rint(scores * 100)
         result[tag] = {}
@@ -141,22 +123,34 @@ def check_clips(t, profiles):
 
 
 def main():
-    t = Tracker(args.mode)
+    t = Tracker()
+    try:
+        measure(t)
+    finally:
+        t.close()
+
+
+def measure(t):
     report = {
-        "mode": args.mode,
-        "packaged": args.packaged,
-        "method": "4 synthetic first frames. Gaussian lateral displacement at left or right cheek before tracking. Nominal amplitude 7 for full holds, 4 for smaller holds, units scaled by image landmarks. Vary position and brightness. Median of last 5 frames, 0-100, performer left then right. Separate bilateral hold to calibrate. 400 unmodified clip frames at 30 Hz tracker timestamps. Smile proxy is raw max mouthSmile >= 0.45. No labeled camera data.",
+        "mode": "hybrid",
+        "method": "4 first frames. Report synthetic activation for non-smiling references only. Gaussian lateral displacement at left or right cheek before tracking. Nominal amplitude 7 for full holds, 4 for smaller holds, units scaled by image landmarks. Vary position and brightness. Median of last 5 frames, 0-100, performer left then right. Separate bilateral hold to calibrate. 400 unmodified clip frames at 30 Hz tracker timestamps. Smile proxy is raw max mouthSmile >= 0.45. No labeled camera data.",
         "portraits": [],
     }
     profiles = []
-    for path in SAMPLES:
+    for idx, path in enumerate(SAMPLES):
         row, profile = check_portrait(t, next(read_clip(path)))
+        # Frame zero in demo 1 is already smiling. Keep its raw measurements
+        # and use all four unmodified videos to check false positives.
+        row["smiling_reference"] = 0 in VISUAL_SMILES[idx]
         report["portraits"].append(row)
         profiles.append(profile)
         print("portrait", len(profiles), row, flush=True)
     report["clips"] = check_clips(t, profiles)
+    controls = [p for p in report["portraits"] if not p["smiling_reference"]]
+    report["neutral_references"] = len(controls)
+    report["calibrated"] = sum(p["span"] is not None for p in report["portraits"])
     for tag in ["default", "registered"]:
-        rows = [p[tag] for p in report["portraits"]]
+        rows = [p[tag] for p in controls]
         active = [r[name][side] for r in rows for side, name in enumerate(("left", "right"))]
         inactive = [r[name][1 - side] for r in rows for side, name in enumerate(("left", "right"))]
         same = [v for r in rows for v in r["both"]]
@@ -182,23 +176,22 @@ def main():
             "weak_other_peak": max(weak_other),
         }
     print(report["clips"], report["default"], report["registered"], flush=True)
-    (outdir / f"cheeks-{args.mode}.json").write_text(json.dumps(report, indent=2), encoding="utf8")
-    assert all(x.cheek_full is not None for x in profiles)
+    (outdir / "cheeks-hybrid.json").write_text(json.dumps(report, indent=2), encoding="utf8")
+    assert len(controls) == 3 and all(p["span"] is not None for p in controls)
+    trials = 2 * len(controls)
     for tag in ["default", "registered"]:
-        assert report[tag]["correct_side"] == 8
+        assert report[tag]["correct_side"] == trials
         assert report[tag]["other_peak"] < 10
         assert report[tag]["released_peak"] < 10
-        assert report[tag]["target_ge_20"] == 8
+        assert report[tag]["target_ge_20"] == trials
         assert report[tag]["both_range"][0] >= 20
         assert report["clips"][tag]["smile_proxy"]["peak"] < 10
         assert report["clips"][tag]["visual_smiles"]["peak"] < 10
-    assert report["registered"]["weak_correct_side"] == 8
+    assert report["registered"]["weak_correct_side"] == trials
     assert report["registered"]["weak_target_range"][0] >= 10
     assert report["registered"]["weak_other_peak"] < 5
-    assert report["default"]["weak_correct_side"] == 8
+    assert report["default"]["weak_correct_side"] == trials
     assert report["clips"]["registered"]["visual_smiles"]["peak"] < 5
-    if "other_channels_different" in report["clips"]:
-        assert report["clips"]["other_channels_different"] == 0
 
 
 if __name__ == "__main__":

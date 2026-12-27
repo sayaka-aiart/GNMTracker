@@ -11,7 +11,6 @@ from src import response as r
 from src.calibration import Profile
 from src.fit import LandmarkFit
 from src.outputs import Motion
-from src.pipeline import Pipeline
 
 
 def calibrated():
@@ -228,60 +227,3 @@ def test_weighted_system_matches_two_coordinate_solve_and_reuses_only_scratch():
         result = fit._solve(design, error, weights, prior)
         np.testing.assert_allclose(result, expected, rtol=2e-5, atol=1e-7)
         assert np.isfinite(result).all()
-
-
-@pytest.mark.parametrize("fail", [False, True])
-def test_prediction_pressure_is_cleared_after_success_or_error(fail):
-    stop = threading.Event()
-
-    def predict(obs):
-        assert pipe.predicting.is_set()
-        if fail:
-            raise ValueError("test")
-        return {"output": True}
-
-    pipe = Pipeline(SimpleNamespace(predict=predict), stop, 60, live=True)
-    frame = (None, 1.0, 1, 0, SimpleNamespace(prepared={}, prior=None))
-    pipe.cropped.put(frame)
-    pipe.forward = lambda *args: stop.set()
-    if fail:
-        with pytest.raises(ValueError, match="test"):
-            pipe.prefetch()
-    else:
-        pipe.prefetch()
-        assert frame[-1].prior == {"output": True}
-    assert not pipe.predicting.is_set()
-
-
-@pytest.mark.parametrize(
-    "live,hz,elapsed_ms,busy,queued,may_check_pan",
-    [
-        (True, 60, 4, True, False, False),
-        (True, 60, 10, False, False, False),
-        (True, 60, 10, True, False, True),
-        (True, 60, 4, False, True, True),
-        (True, 60, 18, False, False, True),
-        (True, 30, 45, True, True, False),
-        (False, 60, 45, True, True, False),
-    ],
-)
-def test_pan_requires_actual_live_pressure(
-    live, hz, elapsed_ms, busy, queued, may_check_pan, monkeypatch
-):
-    from src import pipeline
-
-    stop = threading.Event()
-    tracker = SimpleNamespace(adaptive=False, prepare_crop=lambda _: None)
-    pipe = Pipeline(tracker, stop, hz, live=live)
-    monkeypatch.setattr(
-        pipeline, "time", SimpleNamespace(perf_counter=lambda: 1 + elapsed_ms / 1000)
-    )
-    if busy:
-        pipe.predicting.set()
-    if queued:
-        pipe.cropped.put(object())
-    obs = SimpleNamespace(pan=False)
-    pipe.measured.put((None, 1.0, 0, 0, obs))
-    pipe.forward = lambda *args: stop.set()
-    pipe.prepare()
-    assert obs.pan is may_check_pan

@@ -76,10 +76,10 @@ internal sealed class FirstRun : Form
     {
         heading.Text = Launcher.Local("GNM Tracker のセットアップ", "Set up GNM Tracker");
         description.Text = Launcher.Local(
-            "初回は「軽量 · Edge」のみを準備します。通信量は約 5 GB、推奨空き容量は 20 GB 以上です。ほかのモデルは後から追加できます。\n\n" +
+            "初回は Hybrid 用のモデルと実行環境を準備します。モデルは約 90 MB です。別途、数 GB のライブラリと変換ツールを取得します。空き容量は 20 GB 以上を推奨します。\n\n" +
             "Google GNM、OpenCV YuNet、Python、TensorRT、CUDA、Qt for Python（LGPLv3）などを各配布元から取得します。Visual C++ x64 が不足している場合は Microsoft から取得し、管理者の承認を求めます。\n\n" +
             "対応するモデルとライブラリは同じ Windows ユーザーで共有します。動作確認には合成動画を使用し、カメラは起動しません。開始前に利用条件をご確認ください。",
-            "Setup downloads about 5 GB for Lightweight Edge. Allow 20 GB of free space. You can add other models later.\n\n" +
+            "Hybrid setup downloads about 90 MB of models plus several GB of libraries and conversion tools. Allow 20 GB of free space.\n\n" +
             "Setup gets Google GNM, OpenCV YuNet, Python, TensorRT, CUDA, Qt for Python (LGPLv3) and other components from their publishers. If Visual C++ x64 is missing, Windows will ask for administrator approval to install it from Microsoft.\n\n" +
             "Compatible versions share models and libraries for this Windows account. Tests use synthetic video and leave your camera off. Please review the terms before starting.");
         terms.Text = Launcher.Local("利用条件を読む", "View terms");
@@ -132,15 +132,15 @@ internal sealed class FirstRun : Form
             "Checking Microsoft Visual C++ x64");
         if (line == "PYTHON") return Launcher.Local("Python を準備しています", "Preparing Python");
         if (line.StartsWith("REUSE ")) return Launcher.Local("既存のモデルと GPU 用エンジンを再利用します",
-            "Reusing compatible models and GPU engines");
+            "Reusing compatible models and GPU engine");
         if (line.StartsWith("TRANSFER ")) return Launcher.Local("ダウンロード中  ", "Downloading  ") + line.Substring(9) + "%";
         if (line.StartsWith("PKG ")) return Launcher.Local("ライブラリを確認しています  ", "Checking libraries  ") + line.Substring(4);
         if (line.StartsWith("MODEL ")) return Launcher.Local("モデルを確認しています  ", "Checking models  ") + line.Substring(6);
         if (line.StartsWith("CONVERTER ")) return Launcher.Local("変換ツールを準備しています  ", "Preparing conversion tools  ") + line.Substring(10);
-        if (line.StartsWith("GPU ")) return Launcher.Local("GPU 用エンジンを作成しています  ",
-            "Building GPU engines  ") + line.Substring(4) + " / 2";
-        if (line == "TEST") return Launcher.Local("合成動画で軽量モデルを確認しています",
-            "Testing Lightweight Edge with synthetic video");
+        if (line.StartsWith("GPU ")) return Launcher.Local("Hybrid 用の GPU エンジンを作成しています",
+            "Building the Hybrid GPU engine");
+        if (line == "TEST") return Launcher.Local("合成動画で Hybrid を確認しています",
+            "Testing Hybrid with synthetic video");
         if (line == "DONE") return Launcher.Local("準備が完了しました", "Setup complete");
         return null;
     }

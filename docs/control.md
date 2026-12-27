@@ -50,15 +50,16 @@ Invoke-RestMethod "$base/set_tuning" -Method Post -Headers $headers -ContentType
 | `gnm_sources` | GET `sources` | 画面で選択可能な入力と ID、推論プリセット、出力モード、追跡上限 |
 | `gnm_parameters` | GET `parameters` | 現在の滑らかさ、強さ、調整可能な全項目の名前と感度（%） |
 | `gnm_expressions` | GET `expressions` | 最新の顔姿勢と表情値を1フレーム取得 |
-| `gnm_set_input` | POST `set_input` | 停止中のみ。例 `{"source":2,"preset":"edge","fps":60}`。1項目から指定可能。ID は一覧から選択 |
+| `gnm_set_input` | POST `set_input` | 停止中のみ。例 `{"source":2,"fps":60}`。1項目から指定可能。ID は一覧から選択 |
 | `gnm_set_tracking` | POST `set_tracking` | `{"enabled":true}` で入力開始、`false` で送信も含め停止 |
 | `gnm_set_output` | POST `set_output` | 送信停止中のみ。例 `{"mode":"vts"}` |
 | `gnm_set_sending` | POST `set_sending` | `{"enabled":true}` で送信開始、`false` で送信停止 |
 | `gnm_calibrate` | POST `calibrate` | `{"kind":"neutral"}` 正面、`eyes` 閉眼、`cheeks` 両頬、`clear` 基準解除 |
 | `gnm_set_tuning` | POST `set_tuning` | 例 `{"smooth":38,"strength":110,"gains":{"jawOpen":120}}`。整数で順に 0～100、10～250、0～300。1項目から指定可能 |
-| `gnm_set_mapper` | POST `set_mapper` | `{"mode":"bundled"}` 同梱、`standard` 標準、`personal` 読み込み済みまたは保存済みの個人用の採用項目。起動時の選択は維持 |
+| `gnm_set_mapper` | POST `set_mapper` | `{"mode":"bundled","hybrid_correction":true}` 同梱（補正指定は任意）、`standard` 標準、`personal` 読み込み済みまたは保存済みの個人用の採用項目。起動時の選択は維持 |
 
-- 推論は `gnm_sources` の `presets` にあるものだけ選べます。配布版の新規導入時は `edge` のみです。「モデル管理」で `compact` を表示するか、`large`、`full`、`fast` を追加してから一覧を再取得してください。追跡上限は 60 / 30 / 20 fps。カメラの一覧更新後は ID を再確認してください。
+- `set_mapper` の `hybrid_correction` を指定できるのは `bundled` のときだけです。省略時は保存設定に従います。`status` の `hybrid_correction` はHybridでの補正有効状態、`lip_contact_enabled` はさらに正面登録が済んでいることを示します。いずれもその瞬間に口を閉じたかどうかの判定には使えません。
+- 追跡方式はHybrid固定です。`set_input` には映像入力と追跡上限（60 / 30 / 20 fps）を指定できます。カメラの一覧更新後はIDを再確認してください。
 - 出力は `vbridger`（表情強調）、`ifacial`、`vbridger_standard`、`vts`（直接）、`combined`（併用）、`vmc`。送信先や VTS の初回認証は画面で設定してください。
 - 開始・停止・基準登録は非同期です。`tracking` は `stopped`、`waiting`、`running`、`stopping`、`error`。送信開始は `can_send`、基準登録は `face` が true になってから行います。`sending` は送信スイッチの状態です。受信側での反映も確認してください。閉眼と両頬は正面登録後に実行し、`calibration.pending` と各登録フラグを確認します。
 - `latency_ms` は入力取得から解析完了までの時間です。`vram_mib` は Windows が報告するアプリの専用 GPU メモリ合計です。約1秒間キャッシュし、取得できない場合は null です。

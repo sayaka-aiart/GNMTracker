@@ -1,4 +1,4 @@
-"""Benchmark a tracking preset on the synthetic GNM videos (no camera/network)."""
+"""Benchmark the Hybrid tracker on the synthetic GNM videos (no camera/network)."""
 
 import sys
 from pathlib import Path
@@ -18,10 +18,17 @@ from src.outputs import NAMES
 from src.tracker import Tracker
 
 
-def benchmark(preset, limit):
+def benchmark(limit):
     start = time.perf_counter()
-    tracker = Tracker(preset)
-    print("Ready", preset, round(time.perf_counter() - start, 3), flush=True)
+    tracker = Tracker()
+    try:
+        run(tracker, limit, start)
+    finally:
+        tracker.close()
+
+
+def run(tracker, limit, start):
+    print("Hybrid ready", round(time.perf_counter() - start, 3), flush=True)
     metrics = []
     for path in SAMPLES:
         v = cv2.VideoCapture(str(path))
@@ -47,13 +54,13 @@ def benchmark(preset, limit):
             clip=path.parent.name,
             frames=frames,
             tracked=len(results),
-            gmr_calls=sum(r.refreshed for r in results),
+            cpu_estimates=sum(r.hybrid for r in results),
             median_ms=float(np.median(total)),
             p95_ms=float(np.percentile(total, 95)),
             mean_ms=float(np.mean(total)),
             throughput_fps=float(1000 / np.mean(total)),
             median_stage_ms=dict(
-                zip(["glr", "gmr", "fit", "output"], np.median(times, axis=0).tolist())
+                zip(["glr", "cpu", "fit", "output"], np.median(times, axis=0).tolist())
             ),
             reprojection_px=np.median([[r.before, r.after] for r in results], axis=0).tolist(),
             median_sigma=float(np.median([r.sigma for r in results])),
@@ -85,14 +92,13 @@ def benchmark(preset, limit):
     v = cv2.VideoCapture(str(SAMPLES[0]))
     assert tracker.process(v.read()[1]).refreshed
     v.release()
-    (ROOT / "qa/v05").mkdir(parents=True, exist_ok=True)
-    (ROOT / "qa/v05" / f"benchmark-{preset}-{limit}.json").write_text(json.dumps(metrics, indent=2))
+    (ROOT / "qa/hybrid").mkdir(parents=True, exist_ok=True)
+    (ROOT / "qa/hybrid" / f"benchmark-hybrid-{limit}.json").write_text(json.dumps(metrics, indent=2))
     print("Blank frame rejection & reacquisition PASS")
 
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
-    p.add_argument("--preset", choices=["edge", "full", "large", "fast", "compact"], default="edge")
     p.add_argument("--frames", type=int, default=100)
     args = p.parse_args()
-    benchmark(args.preset, args.frames)
+    benchmark(args.frames)

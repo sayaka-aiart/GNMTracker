@@ -44,7 +44,7 @@ def startup_mapper(config_dir, cfg):
     if cfg.get("use_saved_mapper") is not True:
         return None
     if cfg.get("mapper_source") == "bundled":
-        return MapperOverride(bundled_mapper.load(), bundled=True)
+        return MapperOverride(bundled_mapper.load(), bundled=True, teacher=cfg.get("hybrid_teacher", True) is True)
     return MapperOverride(DirectMapper.load(Path(config_dir) / STARTUP_FILE))
 
 
@@ -178,7 +178,12 @@ class MapperDialog(QDialog):
         self.trial = CheckBox("試験出力（今回のみ）　学習済みの項目を使う")
         self.trial.setToolTip("視線は上下・内外の両方向がそろった軸のみ切り替えます。")
         self.trial.toggled.connect(self.update_apply)
-        box.addLayout(row(self.trial, None, self.remember))
+        self.teacher = CheckBox("MP学習＋唇の接触補正")
+        self.teacher.setChecked(
+            self.selection.teacher if current == BUNDLED else parent.cfg.get("hybrid_teacher", True) is True
+        )
+        self.teacher.setToolTip("正面登録後は唇3か所の間隔から閉じ残りも補正します。追跡中にMediaPipeは動作しません。")
+        box.addLayout(row(self.trial, self.teacher, None, self.remember))
         self.description = label("")
         self.description.setWordWrap(True)
         box.addWidget(self.description)
@@ -205,6 +210,7 @@ class MapperDialog(QDialog):
         self.trial.setVisible(mode == PERSONAL)
         self.training_card.setVisible(mode == PERSONAL)
         self.remember.setVisible(mode != STANDARD)
+        self.teacher.setVisible(mode == BUNDLED)
         self.model = None
         self.table.setRowCount(0)
         headers = (
@@ -478,7 +484,7 @@ class MapperDialog(QDialog):
         if mode == STANDARD:
             self.reset()
             return
-        selection = MapperOverride(self.model, self.trial.isChecked(), bundled=mode == BUNDLED)
+        selection = MapperOverride(self.model, self.trial.isChecked(), bundled=mode == BUNDLED, teacher=self.teacher.isChecked())
         try:
             remember_mapper(
                 self.parent().prefs.parent,
@@ -489,6 +495,8 @@ class MapperDialog(QDialog):
         except MODEL_FILE_ERRORS as exc:
             self.status.setText(phrase("起動用のMapperを保存できませんでした。{0}", status(str(exc)[:130])))
             return
+        if mode == BUNDLED and self.remember.isChecked():
+            self.parent().cfg["hybrid_teacher"] = selection.teacher
         self.selection = selection
         self.accept()
 

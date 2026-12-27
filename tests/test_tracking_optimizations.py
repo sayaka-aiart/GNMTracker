@@ -15,10 +15,8 @@ modules()
 from gnm.prediction.predictors.core.rectangle import Rectangle
 from gnm.prediction.predictors.core.region_of_interest import ROI
 
-from src.detail import PriorCache
 from src.fit import CHECK_COUNT, HOLD_SECONDS, LandmarkFit
 from src.head import TRACKING_HEAD, head_path, template_edges
-from src.pipeline import Pipeline
 from src.tracker import Observation, Tracker, rgb_crop
 from tools.package import pack_head
 
@@ -27,7 +25,7 @@ from tools.package import pack_head
 def head(tmp_path_factory):
     folder = tmp_path_factory.mktemp("head")
     full = head_path(MODELS / "head")
-    meta = [MODELS / "engines" / name for name in ("edge", "large")]
+    meta = [MODELS / "engines/edge"]
     data = json.loads((meta[0] / "metadata.json").read_text(encoding="utf8"))
     ids = np.array(data["signatures"][0]["tasks"][0]["landmarks"]["landmark_indices"])
     pack_head(full, folder, meta)
@@ -295,151 +293,22 @@ def test_fast_area_falls_back_to_gnm_exactly(monkeypatch, case):
 
 
 @pytest.mark.parametrize(
-    "camera,mode,limit,native,threads",
-    [
-        (False, "edge", 60, True, 1), (True, "edge", 60, True, 1),
-        (False, "edge", 30, True, 1), (True, "edge", 30, True, 1),
-        (False, "edge", 60, False, 2), (True, "edge", 60, False, 3),
-        (False, "edge", 30, False, 3), (False, "large", 60, True, 3),
-        (True, "edge", 15, True, 3),
-        (False, "fast", 60, True, 1), (True, "fast", 60, True, 1),
-        (False, "fast", 60, False, 2), (True, "fast", 60, False, 3),
-        (False, "full", 60, True, 3), (False, "compact", 60, True, 3),
-    ],
+    "camera,limit,threads",
+    [(False, 60, 2), (True, 60, 3), (False, 30, 3), (True, 20, 3)],
 )
-def test_native_edge_pipeline_avoids_nested_worker_pools(camera, mode, limit, native, threads):
+def test_hybrid_bounds_image_workers(camera, limit, threads):
     from src.calibration import Profile
     from src.runtime import Session, Source
 
-    session = Session(Source("fake", "", camera=camera), mode, Profile(), limit=limit)
+    session = Session(Source("fake", "", camera=camera), Profile(), limit=limit)
     session.stop.set()
     with (
         patch("src.tracker.Tracker") as tracker,
         patch("src.runtime.gc.collect"),
-        patch("src.area.available", return_value=native),
     ):
         session.run()
-        tracker.assert_called_once_with(mode, session.fov, image_threads=threads)
+        tracker.assert_called_once_with(session.fov, image_threads=threads)
         tracker.return_value.close.assert_called_once()
-
-
-@pytest.mark.parametrize(
-    "preset,landmarks,folder,shape,primed",
-    [
-        ("edge", "ReplayBackend", "gmr_stream", "StreamedGMR", True),
-        ("compact", "ReplayBackend", "gmr_stream", "CompactGMR", True),
-        # Every weight resident, but the same graph replay as the streaming modes.
-        ("fast", "ReplayBackend", "gmr", "ReplayBackend", True),
-        ("full", "TensorRTBackend", "gmr", "TensorRTBackend", False),
-        ("large", "TensorRTBackend", "gmr", "TensorRTBackend", False),
-    ],
-)
-def test_preset_selects_engine_and_backend(preset, landmarks, folder, shape, primed):
-    with (
-        patch("src.tracker.landmarks.LandmarkModel.from_custom_dir") as glr,
-        patch("src.tracker.gmr.GMRModel.from_custom_dir") as gmr,
-        patch("src.tracker.load_detector"),
-        patch("src.tracker.Mapper"),
-        patch("src.tracker.LandmarkFit"),
-    ):
-        tracker = Tracker(preset)
-        assert glr.call_args.args[0].name == ("large" if preset == "large" else "edge")
-        assert glr.call_args.kwargs["backend_cls"].__name__ == landmarks
-        assert gmr.call_args.args[0].name == folder
-        assert gmr.call_args.kwargs["backend_cls"].__name__ == shape
-        tracker.prime(threading.Event())
-        tracker.close()
-        for model in (glr.return_value, gmr.return_value):
-            assert model.backend.prime.called == primed
-            assert model.backend.close.called == primed
-
-
-def test_prefetch_guard_rechecked_after_fallback_and_expiration():
-    pts = np.zeros((729, 2), dtype="f")
-    obs = Observation(None, pts, None, np.ones(729, bool), pts, None, 0.004, 200, 0)
-    plan, actual = PriorCache(), PriorCache()
-    plan.remember(True, pts, 1.0)
-    actual.remember(object(), pts, 1.0)
-    assert obs.reusable(plan, 1.03)
-    with patch.object(actual, "reusable", wraps=actual.reusable) as check:
-        assert obs.reusable(actual, 1.03)
-        check.assert_not_called()
-        actual.remember(object(), pts + 10, 1.0)
-        assert not obs.reusable(actual, 1.03)
-        actual.remember(object(), pts, 1.0)
-        assert obs.reusable(actual, 1.03)
-        actual.age = 2
-        assert not obs.reusable(actual, 1.03)
-        actual.age = 0
-        assert not obs.reusable(actual, 1.18)
-        actual.clear()
-        assert not obs.reusable(actual, 1.03)
-
-
-@pytest.mark.parametrize(
-    "case",
-    [
-        "ok",
-        "fast",
-        "uncertain",
-        "new_lap",
-        "gap",
-        "old",
-        "missing",
-        "cold",
-        "lost",
-        "invalid",
-        "fresh",
-        "occluded",
-        "newer_cache",
-    ],
-)
-def test_completed_prior_only_bridges_one_valid_contiguous_frame(monkeypatch, case):
-    monkeypatch.setattr("src.pipeline.time.perf_counter", lambda: 2.0)
-    t = Tracker.__new__(Tracker)
-    t.lost = int(case == "lost")
-    t.adaptive = True
-    t.fit = SimpleNamespace(mean=None if case == "cold" else np.zeros(1), previous=None)
-    t.cache = PriorCache()
-    points = np.zeros((729, 2), np.float32)
-    t.cache.remember(object(), points, 1.92 if case == "newer_cache" else 1.86)
-    initial = t.cache
-    g = SimpleNamespace(
-        expression=np.array([np.nan if case == "invalid" else 0]),
-        identity=np.ones(2),
-        rotations=np.zeros(3),
-        translation=np.zeros(3),
-    )
-    raw = {"result": g}
-    t.gmr = SimpleNamespace(decoder=lambda outputs: outputs["result"])
-    visible = np.ones(729, bool)
-    before = Observation(
-        None, points, None, visible, points, None, 0.004, 200, 0, prior=raw
-    )
-    if case == "occluded":
-        before.visible = np.zeros(729, bool)
-    pts = points + 20 if case == "fast" else points
-    current = Observation(None, pts, None, visible, pts, None, 0.004, 200, 0)
-    if case == "uncertain":
-        current.median = 0.012
-    if case == "fresh":
-        current.prior = {"result": object()}
-    if case == "missing":
-        current = None
-    pipe = Pipeline(t, threading.Event(), live=True)
-    pipe.frames.put((None, 1.98))
-    pipe.ready.put((None, 1.80 if case == "old" else 1.913, 8, 0, before))
-    pipe.ready.put(
-        (None, 1.930, 10 if case == "gap" else 9, int(case == "new_lap"), current)
-    )
-    assert pipe.pull(pipe.ready)[-1] is current
-    assert t.fit.previous is None
-    if case == "ok":
-        assert t.cache.prior is g
-        assert t.cache.stamp == 1.913 and t.cache.age == 0
-        assert current.prior is None and current.reusable(t.cache, 1.930)
-    else:
-        assert t.cache is initial
 
 
 def test_latency_tip_counts_only_recent_completed_detections():

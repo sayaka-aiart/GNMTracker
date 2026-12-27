@@ -50,8 +50,8 @@ SelectLanguageTitle=Setup language / セットアップ言語
 SelectLanguageLabel=Choose a language.%n言語を選択してください。
 japanese.WelcomeLabel1=GNM Tracker {#Version} をセットアップ
 english.WelcomeLabel1=Set up GNM Tracker {#Version}
-japanese.WelcomeLabel2=Webカメラで表情・視線・頭の動きを追跡し、VTube Studio などに送るアプリです。%n%n初回は「軽量 · Edge」に必要なファイルだけを取得します。ほかのモデルは起動後に「モデル管理」から追加できます。%n%n通信量は初回約 5 GB です。システムドライブの空き容量は 20 GB 以上を推奨します。モデル変換には時間がかかります。
-english.WelcomeLabel2=Track facial expressions, gaze and head movement with a webcam and send the results to apps such as VTube Studio.%n%nSetup downloads only the files needed for Lightweight Edge. Add other models later under Models.%n%nThe first setup downloads about 5 GB. We recommend 20 GB of free space on your system drive. Building the engines may take several minutes.
+japanese.WelcomeLabel2=Webカメラで表情・視線・頭の動きを追跡し、VTube Studio などに送るアプリです。%n%n初回は Hybrid 専用のモデル（約 90 MB）に加えて、数 GB のライブラリと変換ツールを取得します。%n%nシステムドライブの空き容量は 20 GB 以上を推奨します。モデル変換には時間がかかります。
+english.WelcomeLabel2=Track facial expressions, gaze and head movement with a webcam and send the results to apps such as VTube Studio.%n%nHybrid setup downloads about 90 MB of models plus several GB of libraries and conversion tools.%n%n We recommend 20 GB of free space on your system drive. Building the engine may take several minutes.
 japanese.LicenseLabel3=利用条件と、外部ソフトウェアのダウンロードについてご確認ください。
 english.LicenseLabel3=Please review the terms and the software that setup will download.
 japanese.FinishedLabel=GNM Tracker の準備ができました。「デモ 1」を選ぶとカメラを使わずに試せます。
@@ -72,8 +72,8 @@ japanese.GpuName=使用する GPU
 english.GpuName=Tracking GPU
 japanese.GpuReady=TensorRT 用の基本条件を満たしています。
 english.GpuReady=This GPU meets the basic requirements for TensorRT.
-japanese.TestInfo=最後に合成動画で「軽量 · Edge」をテストします。
-english.TestInfo=Setup will test Lightweight Edge using synthetic video.
+japanese.TestInfo=最後に合成動画でHybridをテストします。
+english.TestInfo=Setup will test Hybrid using synthetic video.
 japanese.NoCamera=カメラや外部への送信は開始しません。
 english.NoCamera=Your camera and external tracking output will stay off.
 japanese.GpuOld=Compute Capability 7.5 以上の NVIDIA GPU が必要です。
@@ -107,15 +107,13 @@ english.ConverterStage=Preparing model conversion tools
 japanese.ReuseStage=共有データを再利用します
 english.ReuseStage=Reusing existing files
 japanese.ReuseInfo=モデルと GPU 用エンジンを確認しました
-english.ReuseInfo=Compatible models and GPU engines found
-japanese.EdgeModel=軽量モデル  /  Edge
-english.EdgeModel=Lightweight model  /  Edge
-japanese.StreamModel=表情推定  /  GMR Streaming
-english.StreamModel=Expressions  /  GMR Streaming
+english.ReuseInfo=Compatible models and GPU engine found
+japanese.EdgeModel=Hybrid  /  Edge
+english.EdgeModel=Hybrid  /  Edge
 japanese.TestStage=動作確認
 english.TestStage=Testing GNM Tracker
-japanese.TestingModes=合成動画で軽量モデルを確認しています
-english.TestingModes=Testing Lightweight Edge with synthetic video
+japanese.TestingModes=合成動画でHybridを確認しています
+english.TestingModes=Testing Hybrid with synthetic video
 japanese.ReadyStage=準備が完了しました
 english.ReadyStage=Setup complete
 japanese.CheckVc=Microsoft Visual C++ x64 の確認
@@ -129,7 +127,7 @@ english.LibraryStage=Checking and installing libraries
 japanese.TransferStage=ダウンロード中
 english.TransferStage=Downloading
 japanese.EngineStage=GPU 用エンジンの作成
-english.EngineStage=Building GPU engines
+english.EngineStage=Building the GPU engine
 japanese.LogPath=ログ
 english.LogPath=Log
 japanese.Elapsed=%1 分 %2 秒
@@ -147,6 +145,10 @@ Source: "{#Stage}\SetupBridge.exe"; Flags: dontcopy
 Source: "{#Stage}\payload\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [InstallDelete]
+; Retired app files only. Leave user settings, recordings and shared caches intact.
+Type: files; Name: "{app}\src\model_ui.py"
+Type: files; Name: "{app}\tools\convert_large.py"
+Type: files; Name: "{app}\tools\finish_conversion.py"
 ; On a language change, retire only shortcuts that still point at this installation.
 Type: files; Name: "{group}\使い方.lnk"; Languages: english; Check: IsGuideLink('使い方', '使い方.txt')
 Type: files; Name: "{group}\パラメーター一覧.lnk"; Languages: english; Check: IsGuideLink('パラメーター一覧', 'parameters.html')
@@ -357,13 +359,9 @@ begin
   end else if Pos('TRANSFER ', S) = 1 then begin
     Detail := CustomMessage('TransferStage') + '  ' + Copy(S, 10, 3) + '%';
   end else if Pos('GPU ', S) = 1 then begin
-    N := StrToIntDef(Copy(S, 5, 1), 1);
-    Step := 48 + (N - 1) * 24;
-    Heading := CustomMessage('EngineStage') + '  ' + IntToStr(N) + ' / 2';
-    case N of
-      1: Detail := CustomMessage('EdgeModel');
-      2: Detail := CustomMessage('StreamModel');
-    end;
+    Step := 60;
+    Heading := CustomMessage('EngineStage');
+    Detail := CustomMessage('EdgeModel');
     Log('GNM: ' + S);
   end else if S = 'TEST' then begin
     Step := 96;

@@ -41,10 +41,8 @@ internal static class SetupBridge
             report(line);
         else if (line.StartsWith("[") && line.Contains("] ") && line.Contains("/"))
             report("PKG " + line);
-        else if (line.StartsWith("Building TensorRT engines")) report("GPU 1");
-        else if (line.StartsWith("edge ready") || line.StartsWith("Building GMR with weight streaming"))
-            report("GPU 2");
-        else if (line.StartsWith("Testing tracking modes")) report("TEST");
+        else if (line.StartsWith("Building the TensorRT engine")) report("GPU 1");
+        else if (line.StartsWith("Testing Hybrid")) report("TEST");
     }
 
     internal static int Install(Action<string> report)

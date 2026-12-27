@@ -13,7 +13,7 @@ sys.path.insert(0, str(ROOT))
 from src import bundled_mapper
 from tools.pack_head import pack_head
 
-VERSION = "0.52.4"
+VERSION = "0.53.0"
 DEST = ROOT / f"dist/GNMTracker-{VERSION}"
 ENV = Path(sys.prefix) / "Lib/site-packages"
 UPSTREAM = ROOT / "vendor/google-gnm"
@@ -78,6 +78,7 @@ PUBLIC_FILES = (
     "parameters.html",
     "parameters.csv",
     bundled_mapper.FILE,
+    bundled_mapper.HYBRID_FILE,
 )
 
 
@@ -87,6 +88,7 @@ def copy_public_files(destination):
             raise FileNotFoundError(f"Missing required distribution file: {name}")
         copy(ROOT / name, destination / name)
     bundled_mapper.verify((destination / bundled_mapper.FILE).read_bytes())
+    bundled_mapper.verify_hybrid((destination / bundled_mapper.HYBRID_FILE).read_bytes())
 
 
 def copy_area(destination):
@@ -95,14 +97,15 @@ def copy_area(destination):
         copy(ROOT / binary, destination / binary)
 
 
+def runtime_module(name):
+    return not (name.startswith("gnm/prediction/examples/") or Path(name).name == "gmr.py")
+
+
 def tracking_files():
     # A local models directory may also contain experimental networks and recordings.
-    for key in ("edge", "large", "gmr", "gmr_stream"):
-        folder = Path("models/engines") / key
-        sig = "serving_default" if key in {"edge", "large"} else "inference_with_camera_to_image"
-        for filename in ("metadata.json", sig + ".engine"):
-            yield folder / filename
-    for filename in ("metadata.json", "model.tflite", "checksums.sha256"):
+    yield Path("models/engines/edge/metadata.json")
+    yield Path("models/engines/edge/serving_default.engine")
+    for filename in ("metadata.json", "model.tflite"):
         yield Path("models/mapper") / filename
 
 
@@ -195,7 +198,7 @@ def shared_assets(destination):
         files[Path(name)] = models / name
     with tempfile.TemporaryDirectory(dir=destination.parent) as temp:
         pack_head(models / "head/gnm_head.npz", Path(temp),
-                  [models / "engines" / key for key in ("edge", "large")])
+                  [models / "engines/edge"])
         files[Path("head/tracking_head.npz")] = Path(temp) / "tracking_head.npz"
         model_id = publish_assets(destination.parent, "models", files)
     pending = destination / "shared.json.tmp"
@@ -241,7 +244,7 @@ def package():
         copy(ROOT / name, DEST / name)
     copy_public_files(DEST)
     for path in (UPSTREAM / "gnm").rglob("*.py"):
-        if not path.name.endswith("_test.py"):
+        if runtime_module(path.relative_to(UPSTREAM).as_posix()) and not path.name.endswith("_test.py"):
             copy(path, DEST / path.relative_to(ROOT))
     samples = UPSTREAM / "gnm/prediction/fitter/sample_data"
     for index in range(1, 5):

@@ -8,7 +8,6 @@ import numpy as np
 import pytest
 
 from src.outputs import INDEX, Motion, Route
-from src.pipeline import Pipeline, Prefetch, offer_latest
 from src.resample import ANGLES, PERIOD, Output, Rate, Timeline, between
 
 
@@ -126,60 +125,12 @@ def test_stall_releases_expression_and_restart_has_no_backlog():
             stream.close()
 
 
-def test_event_rate_and_overload():
+def test_event_rate():
     rate = Rate()
     for i in range(180):
         assert rate.tick(i * PERIOD) >= 0
     assert rate.value(179 * PERIOD) == pytest.approx(60)
     assert rate.value(5) == 0
-    q = queue.Queue(2)
-    for i in range(7):
-        offer_latest(q, i)
-    assert [q.get_nowait(), q.get_nowait()] == [5, 6]
-
-
-def test_worker_errors_propagate_and_stop_all_threads():
-    class Broken:
-        def extract(self, im):
-            raise ValueError("test")
-
-    pipe = Pipeline(Broken(), threading.Event())
-    pipe.start()
-    pipe.frames.put((None, 1, 1, 0))
-    assert pipe.stop.wait(1)
-    pipe.close()
-    assert isinstance(pipe.error, ValueError)
-    assert not any(t.is_alive() for t in pipe.workers)
-
-
-def test_prefetch_invalidates_on_input_loss_or_file_loop():
-    class Model:
-        adaptive = True
-
-        def prepare_crop(self, obs):
-            obs.prepared = {}
-
-    class Obs:
-        points = np.zeros((729, 2))
-        prepared = None
-
-        def cacheable(self):
-            return True
-
-        def reusable(self, plan, stamp):
-            return plan.prior is not None and plan.age < 2
-
-    pre = Prefetch(Model())
-    for i, refresh in enumerate([True, False, False, True, False]):
-        o = Obs()
-        pre.prepare(o, i / 60, 0)
-        assert (o.prepared is not None) == refresh
-    for lap in (1, 2):
-        o = Obs()
-        pre.prepare(o, 0, lap)
-        assert o.prepared is not None
-    pre.prepare(None, 1, 2)
-    assert pre.plan.prior is None
 
 
 def test_interpolated_gaze_crosses_center_even_with_asymmetric_gains():
@@ -367,42 +318,3 @@ def test_grace_applies_only_until_a_late_endpoint_is_ready():
     assert t.sample(1 + PERIOD)[1]
     t.add(1 + 4 * PERIOD, motion(0), False)
     assert not t.wait_for_pair(1 + 5 * PERIOD, 0)
-
-
-def test_crop_can_run_ahead_while_previous_inference_is_busy():
-    from types import SimpleNamespace
-
-    cropped, release = threading.Event(), threading.Event()
-
-    class Model:
-        adaptive = False
-
-        def extract(self, image):
-            return SimpleNamespace(image=image, prepared=None, prior=None)
-
-        def prepare_crop(self, obs):
-            obs.prepared = obs.image
-            if obs.image == 2:
-                cropped.set()
-
-        def predict(self, obs):
-            if obs.image == 1:
-                assert release.wait(2)
-            return obs.prepared * 10
-
-    pipe = Pipeline(Model(), threading.Event())
-    pipe.start()
-    try:
-        for i in (1, 2):
-            pipe.frames.put((i, i * PERIOD, i, 0))
-        assert cropped.wait(1)
-        assert pipe.ready.empty()
-        release.set()
-        for i in (1, 2):
-            item = pipe.ready.get(timeout=1)
-            assert item[2] == i and item[-1].prior == i * 10
-    finally:
-        release.set()
-        pipe.close()
-    assert pipe.error is None
-    assert all(not worker.is_alive() for worker in pipe.workers)

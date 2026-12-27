@@ -5,7 +5,7 @@ import pytest
 
 from src import response as r
 from src.calibration import Profile
-from src.detail import IRIS, LIP_TOP, LOWER, UPPER, PriorCache, scratch_median
+from src.detail import IRIS, LIP_TOP, LOWER, UPPER, scratch_median
 from src.outputs import Motion
 
 
@@ -200,36 +200,3 @@ def test_disposable_median_matches_numpy_with_invalid_and_partial_landmarks(dtyp
         for special in (np.inf, 0, np.nan):
             v[0] = special
             np.testing.assert_equal(scratch_median(v.copy()), np.median(v))
-
-
-@pytest.mark.parametrize("order", ["C", "F"])
-def test_pan_only_allows_one_precise_60hz_translation_and_checks_local_motion(order):
-    ref = np.array(
-        np.random.default_rng(52).normal(size=(729, 2)), dtype="f", order=order
-    )
-    valid = np.ones(729, bool)
-    cache = PriorCache()
-    cache.remember(object(), ref, 0.0)
-    q = ref + np.array([8, 0], dtype="f")
-
-    def can(pts=q, dt=1 / 60, sigma=0.004, pan=True):
-        return cache.reusable(pts, valid, 200, sigma, dt, pan=pan)
-
-    assert can() and not can(pan=False)
-    assert not can(dt=1 / 30) and not can(sigma=0.008)
-    assert not can(q + [5, 0]) and not can(q + [0, 3])
-    for region in (UPPER[0], LOWER[1], IRIS[0], LIP_TOP, [135]):
-        shifted = q.copy()
-        shifted[region, 0] += 2.2
-        assert not can(shifted)
-    valid[2] = False
-    assert can()
-    valid[172] = False
-    assert not can()
-    valid[172] = True
-    valid[:24] = False
-    assert not can()
-    valid[:] = True
-    cache.age = 1
-    assert not can()
-    np.testing.assert_array_equal(cache.pts, ref)

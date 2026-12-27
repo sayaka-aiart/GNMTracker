@@ -65,74 +65,6 @@ def scratch_median(values):
     return np.minimum(values[n // 2], values[-1])
 
 
-class PriorCache:
-    """Reuse only the neural prior. Never cache the fitted pose, landmarks or outputs."""
-
-    def __init__(self):
-        self.clear()
-
-    def clear(self):
-        self.prior = None
-        self.age = 0
-
-    def remember(self, prior, pts, stamp):
-        self.prior = prior
-        self.pts = pts.copy()
-        self.stamp = stamp
-        self.age = 0
-
-    def reusable(self, pts, valid, size, sigma, stamp, *, pan=False):
-        if (
-            self.prior is None
-            or self.age >= 2
-            or not 0 < stamp - self.stamp <= 0.105
-            or sigma > 0.009
-        ):
-            return False
-        # Test absolute displacement, then local movement after removing translation.
-        # All tests compare to the last neural frame to bound slow accumulated drift.
-        count = np.count_nonzero(valid)
-        if count < 0.92 * len(valid) or not valid[ANCHORS].all():
-            return False
-        delta = pts - self.pts
-        complete = count == len(valid)
-        # Keep the original landmark order for the local tests. Use a
-        # contiguous scratch row per axis for the two median selections.
-        if complete:
-            axes = delta.T.copy(order="C")
-            offset = np.array([scratch_median(axes[0]), scratch_median(axes[1])])
-        else:
-            offset = np.median(delta[valid], axis=0, overwrite_input=True)
-        distance = offset @ offset
-        moving = distance > (size * 0.030) ** 2
-        # During a live backlog only, a single short horizontal pan
-        # may share a prior. Tighten every non-rigid test instead of
-        # relaxing the eye/lip or residual limits for a head turn.
-        if moving and (
-            not pan or self.age or count < 0.97 * len(valid) or stamp - self.stamp > 0.024
-            or sigma > 0.006 or distance > (size * 0.055) ** 2
-            or abs(offset[1]) > size * 0.012
-            or not valid[EYE_RIMS].all() or not valid[LIP_RIMS].all()
-        ):
-            return False
-        delta -= offset
-        checks = np.concatenate(
-            [
-                delta[UPPER].mean(1),
-                delta[LOWER].mean(1),
-                delta[IRIS].mean(1),
-                delta[LIP_TOP].mean(0, keepdims=True),
-                delta[LIP_BOTTOM].mean(0, keepdims=True),
-                delta[[135, 510, 175, 546]],
-            ]
-        )
-        local_limit = size * (0.009 if moving else 0.013)
-        if not np.isfinite(checks).all() or np.max(np.sum(checks**2, axis=1)) > local_limit**2:
-            return False
-        x, y = (delta if complete else delta[valid]).T
-        return bool(np.mean(x * x + y * y) <= (size * (0.006 if moving else 0.010)) ** 2)
-
-
 class LocalDetail:
     def __init__(self, target, sigma, valid, scale, K, refined, face):
         # Use the local perspective Jacobian, so head roll and foreshortening do
@@ -206,7 +138,7 @@ class LocalDetail:
                 axis=-1,
             )
             error = self.target[idx] - self.proj[idx]
-            # Reject outlying parts of the ring. Keep GMR as a weak prior.
+            # Reject outlying parts of the ring. Keep the CPU estimate as a weak prior.
             dev = error - landmark_median(error.T)
             weight = weight / (1 + (dev**2).sum(1) / max(1.0, float((D**2).sum()) * 0.0003))
             A = D.reshape(-1, 2)

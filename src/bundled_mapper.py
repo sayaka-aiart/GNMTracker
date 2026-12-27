@@ -1,4 +1,4 @@
-"""The one reviewed inference asset allowed in the Windows distributions."""
+"""Pinned CPU inference assets for GNM Tracker."""
 
 import hashlib
 from pathlib import Path
@@ -6,6 +6,16 @@ from pathlib import Path
 FILE = "src/bundled_mapper.npz"
 PATH = Path(__file__).with_name("bundled_mapper.npz")
 SHA256 = "f176f65e0aa1e340245c67106810166e8b8eb8062133ba2d3b24562e78a0c0e2"
+
+
+HYBRID_FILE = "src/hybrid_v4.npz"
+HYBRID_PATH = Path(__file__).with_name("hybrid_v4.npz")
+HYBRID_SHA256 = "1800c9f8352bcb892cdaaf324439dbc4ff54daa2ac999d109c19607a76f2a2ae"
+
+
+def verify_hybrid(data):
+    if hashlib.sha256(data).hexdigest() != HYBRID_SHA256:
+        raise ValueError("Hybrid model checksum mismatch")
 
 
 def verify(data):

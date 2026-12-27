@@ -88,12 +88,21 @@ def test_mapper_tabs_persistence_and_unavailable_asset(tmp_path, monkeypatch):
     monkeypatch.setattr(app, "cameras", list)
     monkeypatch.setattr(app, "Viewfinder", QWidget)
     w = app.Window(tmp_path)
+    assert w.mapper_override.bundled and w.mapper_override.teacher
+    d = MapperDialog(w)
+    assert d.modes.checkedId() == BUNDLED and d.teacher.isChecked()
+    d.modes.button(STANDARD).click()
+    d.use.click()
+    w.set_mapper(d.selection)
+    w.close()
+    w = app.Window(tmp_path)
     assert w.mapper_override is None
     d = MapperDialog(w)
-    assert d.modes.checkedId() == STANDARD
+    assert d.modes.checkedId() == STANDARD and d.teacher.isHidden()
     d.modes.button(BUNDLED).click()
     assert d.use.isEnabled() and d.trial.isHidden()
     assert d.table.rowCount() == 52
+    d.teacher.setChecked(False)
     d.remember.setChecked(True)
     d.use.click()
     assert d.selection.bundled
@@ -102,8 +111,9 @@ def test_mapper_tabs_persistence_and_unavailable_asset(tmp_path, monkeypatch):
     assert "同梱" in w.mapper_button.text()
     w.close()
     w = app.Window(tmp_path)
-    assert w.mapper_override.bundled
+    assert w.mapper_override.bundled and not w.mapper_override.teacher
     d = MapperDialog(w)
+    assert not d.teacher.isChecked()
     d.modes.button(PERSONAL).click()
     assert not d.use.isEnabled() and not d.training_card.isHidden()
     d.reject()

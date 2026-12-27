@@ -27,7 +27,7 @@ from .direct_mapper import (
     numeric_archive,
     products,
 )
-from .mapper_data import DATA_SCHEMA, INPUTS
+from .mapper_data import DATA_SCHEMA, EXPRESSION_SCHEMA, INPUTS
 from .outputs import NAMES
 
 # Recordings made in one sitting share the light, the pose and the neutral
@@ -71,8 +71,13 @@ def _saved_at(path):
 
 
 def read_take(path):
-    with numeric_archive(path, 24 << 20) as data:
-        if data["schema"].item() != DATA_SCHEMA or data["channels"].tolist() != list(NAMES):
+    # Up to 8192 rows including XY, sigma and visibility for 729 points.
+    # NPZ loads lazily. The expression mapper never materializes the geometry.
+    with numeric_archive(path, 96 << 20) as data:
+        if (
+            data["schema"].item() not in (EXPRESSION_SCHEMA, DATA_SCHEMA)
+            or data["channels"].tolist() != list(NAMES)
+        ):
             raise ValueError("比較画面から保存した mapper_training.npz を選んでください。")
         x, y, ref, ms = (
             np.asarray(data[k], np.float32) for k in ("gnm", "arkit", "standard", "ready_ms")

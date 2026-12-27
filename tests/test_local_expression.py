@@ -211,24 +211,23 @@ def test_packed_landmarks_match_numpy_for_strided_floats_and_invalid_values(leng
 
 
 def test_warmup_cannot_advance_real_tracking_or_run_after_stop():
-    from src.tracker import GMR_SIGNATURE, Tracker
+    from src.tracker import Tracker
 
-    t = SimpleNamespace(adaptive=True, glr=Mock(), gmr=Mock(), detector=Mock())
+    t = SimpleNamespace(glr=Mock(), detector=Mock())
     stop = threading.Event()
     Tracker.prime(t, stop)
     t.glr.backend.prime.assert_called_once_with(t.glr.signature)
-    t.gmr.backend.prime.assert_called_once_with(GMR_SIGNATURE)
     assert not t.detector.detect.call_args.args[0].any()
     stop.set()
     Tracker.prime(t, stop)
-    assert t.glr.backend.prime.call_count == t.gmr.backend.prime.call_count == 1
+    assert t.glr.backend.prime.call_count == 1
 
 
-def test_prime_only_runs_once_and_has_invertible_camera():
+def test_prime_only_runs_once_and_uses_blank_landmark_image():
     from src.streaming import ReplayBackend
 
-    spec = SimpleNamespace(shape=(1, 3, 3), dtype=np.float32)
-    engine = SimpleNamespace(inputs={"camera_to_image": spec})
+    spec = SimpleNamespace(shape=(1, 448, 448, 3), dtype=np.uint8)
+    engine = SimpleNamespace(inputs={"image": spec})
     launched = []
 
     class Fake(ReplayBackend):
@@ -236,10 +235,10 @@ def test_prime_only_runs_once_and_has_invertible_camera():
             self.runners[signature] = engine
             launched.append(inputs)
 
-    backend = Fake({"gmr": engine})
-    backend.prime("gmr")
-    backend.prime("gmr")
-    assert len(launched) == 1 and np.linalg.det(launched[0]["camera_to_image"][0]) > 0
+    backend = Fake({"serving_default": engine})
+    backend.prime("serving_default")
+    backend.prime("serving_default")
+    assert len(launched) == 1 and not launched[0]["image"].any()
 
 
 def test_planned_midpoint_wait_is_bounded_and_uses_new_measurement():

@@ -10,16 +10,17 @@ from zipfile import ZipFile
 
 import pytest
 
-from desktop import check_prior_reuse
 from src import bundled_mapper
 from tools import build_installer, package_windows
 
 
-def archive(tmp_path, extra=(), mapper=None):
+def archive(tmp_path, extra=(), mapper=None, hybrid=None):
     path = tmp_path / "source.zip"
     with ZipFile(path, "w") as z:
         for name in (*package_windows.FILES, *extra):
             data = name
+            if name == bundled_mapper.HYBRID_FILE:
+                data = bundled_mapper.HYBRID_PATH.read_bytes() if hybrid is None else hybrid
             if name == bundled_mapper.FILE:
                 data = bundled_mapper.PATH.read_bytes() if mapper is None else mapper
             z.writestr(package_windows.NAME + "/" + name, data)
@@ -115,6 +116,13 @@ class CheckSetup {
     subprocess.run([str(tmp_path / "CheckSetup.exe")], cwd=tmp_path, check=True, timeout=30)
 
 
+def test_installer_rejects_replaced_hybrid_weights(tmp_path):
+    target = tmp_path / "target"
+    with pytest.raises(ValueError, match="Hybrid model checksum"):
+        build_installer.extract(archive(tmp_path, hybrid=b"unexpected data"), target)
+    assert not target.exists()
+
+
 def test_installer_rejects_other_data_in_place_of_bundled_mapper(tmp_path):
     target = tmp_path / "target"
     with pytest.raises(ValueError, match="同梱Mapper"):
@@ -163,7 +171,7 @@ def test_onnx_builder_passes_relative_path(tmp_path, monkeypatch):
         output.write_bytes(b"engine")
 
     monkeypatch.setattr(build, "run", fake_run)
-    build.compile_model("edge", False)
+    build.compile_model(False)
     assert (build.ROOT / "engines/edge/serving_default.engine").read_bytes() == b"engine"
 
 
@@ -178,25 +186,3 @@ def test_tracker_uses_models_from_japanese_folder(tmp_path, monkeypatch):
     monkeypatch.setattr(tracker, "MODELS", dest)
     assert tracker.Mapper().net is not None
     assert tracker.load_detector() is not None
-
-
-@pytest.mark.parametrize("mode,refreshes,expected", [
-    ("edge", "1100100", True),
-    ("compact", "1001001", True),
-    ("fast", "1110100", True),
-    ("full", "1111111", False),
-    ("large", "1111111", False),
-    ("edge", "1111111", None),
-    ("compact", "1000100", None),
-    ("large", "1011111", None),
-    ("fast", "0111111", None),
-])
-def test_install_smoke_checks_reuse_over_a_sequence(mode, refreshes, expected):
-    frames = iter(refreshes)
-    tracker = SimpleNamespace(reset=lambda: None,
-                              process=lambda image, stamp: SimpleNamespace(refreshed=next(frames) == "1"))
-    if expected is None:
-        with pytest.raises(RuntimeError):
-            check_prior_reuse(tracker, None, mode)
-    else:
-        assert check_prior_reuse(tracker, None, mode) is expected

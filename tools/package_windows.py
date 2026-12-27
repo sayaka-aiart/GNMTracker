@@ -1,4 +1,4 @@
-"""Build the Windows bootstrap ZIP with only the reviewed CPU expression Mapper."""
+"""Build the Windows bootstrap ZIP with pinned CPU inference assets."""
 import hashlib
 import os
 import re
@@ -23,10 +23,11 @@ SETUP_REFERENCES = ("/r:System.Windows.Forms.dll", "/r:System.Drawing.dll",
                     "/r:System.IO.Compression.FileSystem.dll")
 SETUP_TERMS = {"ja": "packaging/terms-ja.txt", "en": "packaging/terms-en.txt"}
 FILES = (
-    *package.PUBLIC_FILES, "desktop.py", "tools/download.py", "tools/build.py", "tools/convert_large.py",
+    *package.PUBLIC_FILES, "desktop.py", "tools/download.py", "tools/build.py",
+    "src/hybrid.py", "src/teacher_response.py", "src/lip_contact.py",
     "src/tracker.py", "src/tongue.py", "src/vmc.py", "src/vmc_ui.py",
-    "src/i18n.py", "src/english.py", "src/model_sets.py", "src/model_ui.py",
-    "tools/finish_conversion.py", "tools/pack_head.py",
+    "src/i18n.py", "src/english.py", "src/model_sets.py",
+    "tools/pack_head.py",
     *SETUP_SOURCES, *SETUP_TERMS.values(), "packaging/setup_runtime.py", "packaging/windows.lock",
     "packaging/runtime.txt", "packaging/models.lock", "packaging/converter.lock",
     "packaging/builders.lock", "GNMTracker.exe",
@@ -82,6 +83,8 @@ def vendors(dest):
             if name == "google-gnm" and not allowed.issubset(z.namelist()):
                 raise ValueError("Missing sample clips or attribution")
             for p in z.namelist():
+                if name == "google-gnm" and not package.runtime_module(p):
+                    continue
                 if p in allowed or p == "LICENSE" or (p.endswith(".py") and not p.endswith("_test.py")):
                     z.extract(p, target)
         if (target / "LICENSE").read_text(encoding="utf8") != (ROOT / "licenses/GNM.txt").read_text(encoding="utf8"):
@@ -95,7 +98,9 @@ def validate(names):
         raise ValueError(f"Missing package files: {sorted(missing)}")
     for name in names:
         parts = name.lower().split("/")
-        if name in ("GNMTracker.exe", "native/gnm_area.dll", bundled_mapper.FILE, "docs/tracking.png"):
+        if parts[-1] in {"model_ui.py", "convert_large.py", "finish_conversion.py", "gmr.py"}:
+            raise ValueError(f"Unexpected model component: {name}")
+        if name in ("GNMTracker.exe", "native/gnm_area.dll", bundled_mapper.FILE, bundled_mapper.HYBRID_FILE, "docs/tracking.png"):
             continue
         if name.startswith("vendor/google-gnm/") and name.removeprefix("vendor/google-gnm/") in DEMO_CLIPS:
             continue
@@ -133,6 +138,7 @@ def assemble(dest):
     for language, name in SETUP_TERMS.items():
         (dest / name).write_text(setup_terms(dest, language), encoding="utf-8-sig")
     bundled_mapper.verify((dest / bundled_mapper.FILE).read_bytes())
+    bundled_mapper.verify_hybrid((dest / bundled_mapper.HYBRID_FILE).read_bytes())
     compile_launcher(dest)
     package.copy_area(dest)
     vendors(dest)
@@ -159,6 +165,7 @@ def build():
                 raise ValueError("ZIP integrity check failed")
             validate([entry.removeprefix(NAME + "/") for entry in z.namelist()])
             bundled_mapper.verify(z.read(NAME + "/" + bundled_mapper.FILE))
+            bundled_mapper.verify_hybrid(z.read(NAME + "/" + bundled_mapper.HYBRID_FILE))
         pending.replace(target)
     with target.open("rb") as f:
         digest = hashlib.file_digest(f, "sha256").hexdigest()

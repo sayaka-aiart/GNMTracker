@@ -19,7 +19,7 @@ from .calibration import Calibrator
 from .direct_mapper import MapperEyelids, MapperHold
 from .exposure import Exposure
 from .outputs import Motion
-from .pipeline import Pipeline, frame_worker, offer_latest
+from .pipeline import frame_worker
 from .resample import Output, Rate
 from .response import native_profile
 
@@ -116,7 +116,7 @@ class Reader(threading.Thread):
     RECONNECT_SECONDS = 30.0
     RETRY = 1.0
 
-    def __init__(self, source, stop, max_seconds=None, frames=None):
+    def __init__(self, source, stop, max_seconds=None):
         super().__init__(daemon=True)
         self.source = source
         self.stop = stop
@@ -129,7 +129,6 @@ class Reader(threading.Thread):
         self.released = None
         self.first = None
         self.last = None
-        self.frames = frames
         self.fps = 0.0
         self.control_status = ""
         self.reconnecting = False
@@ -246,8 +245,6 @@ class Reader(threading.Thread):
                     self.first = self.last
                 self.latest = (frame, self.last, self.count, lap)
                 self.fps = rate.tick(self.last)
-                if self.frames is not None:
-                    offer_latest(self.frames, self.latest)
                 self.ready.set()
         except Exception as exc:
             self.error = str(exc)
@@ -294,10 +291,9 @@ class Preview:
 
 
 class Session(threading.Thread):
-    def __init__(self, source, preset, profile, routes=(), fov=65, limit=60, interpolate=False):
+    def __init__(self, source, profile, routes=(), fov=65, limit=60, interpolate=False):
         super().__init__(daemon=True)
         self.source = source
-        self.preset = preset
         self.profile = copy.deepcopy(profile)
         self.routes = routes
         self.fov = fov
@@ -317,22 +313,12 @@ class Session(threading.Thread):
     def run(self):
         reader = None
         sender = None
-        pipeline = None
         tracker = None
         try:
-            from . import area
             from .tracker import Tracker
 
-            # The pipeline already runs GLR and GMR crops concurrently. The
-            # native prescale distributes the large part of each crop. Avoid
-            # waiting for a second worker pool on each small affine warp.
-            overlapped = self.preset in ("edge", "fast")
-            parallel_crop = overlapped and self.limit >= 30 and area.available()
-            video_60 = not self.source.camera and self.limit >= 60 and overlapped
-            tracker = Tracker(
-                self.preset, self.fov,
-                image_threads=1 if parallel_crop else (2 if video_60 else 3),
-            )
+            video_60 = not self.source.camera and self.limit >= 60
+            tracker = Tracker(self.fov, image_threads=2 if video_60 else 3)
             # The first CUDA graph launch can consume several frame intervals.
             # Finish it before the reader starts timestamping actual frames.
             tracker.prime(self.stop)
@@ -349,10 +335,7 @@ class Session(threading.Thread):
             )
             eyelids = MapperEyelids()
             hold = MapperHold()
-            if tracker.adaptive and self.limit >= 30:
-                pipeline = Pipeline(tracker, self.stop, self.limit, live=self.source.camera)
-                pipeline.start()
-            reader = Reader(self.source, self.stop, frames=pipeline.frames if pipeline else None)
+            reader = Reader(self.source, self.stop)
             reader.start()
             self.events.put(("state", "映像を待っています"))
             last = 0
@@ -397,17 +380,12 @@ class Session(threading.Thread):
                         filter_.position.reset()
                         filter_.chewing.reset()
                 packet = None
-                if pipeline:
-                    try:
-                        packet = pipeline.pull(pipeline.ready)
-                    except queue.Empty:
-                        pass
-                elif reader.ready.wait(0.05):
+                if reader.ready.wait(0.05):
                     if self.stop.wait(max(0, next_infer - time.perf_counter())):
                         break
                     reader.ready.clear()
                     if reader.latest is not None:
-                        packet = (*reader.latest, None)
+                        packet = reader.latest
                 if packet is None:
                     gap = time.perf_counter() - last_seen
                     state = "カメラに再接続しています" if reader.reconnecting else "映像の入力待ち"
@@ -426,32 +404,22 @@ class Session(threading.Thread):
                             "映像入力が停止しました。入力を確認し、再開してください。"
                         )
                     continue
-                img, stamp, num, new_lap, obs = packet
+                img, stamp, num, new_lap = packet
                 if num == last:
                     continue
                 last = num
                 idle = ""
                 last_seen = time.perf_counter()
                 if lap != new_lap:
-                    if pipeline:
-                        tracker.reset_fit()
-                    else:
-                        tracker.reset()
+                    tracker.reset()
                     filter_.clear()
                     eyelids.reset()
                     hold.clear()
                     sender.reset()
                     history.clear()
                     lap = new_lap
-                if pipeline:
-                    if self.interpolate and obs is not None:
-                        sender.expect_fit(stamp, last_seen)
-                    found = tracker.resolve(img, stamp, obs)
-                    if obs is not None and found is None:
-                        pipeline.reacquire.set()
-                else:
-                    next_infer = next_deadline(next_infer, last_seen, 1 / self.limit)
-                    found = tracker.process(img, stamp)
+                next_infer = next_deadline(next_infer, last_seen, 1 / self.limit)
+                found = tracker.process(img, stamp)
                 if found:
                     history.append(found.refreshed)
                     tracked += 1
@@ -462,6 +430,9 @@ class Session(threading.Thread):
                 motion, progress, ref = filter_.step(found.motion if found else None, stamp)
                 if ref is not None:
                     sender.reset()
+                    if found is not None and found.hybrid:
+                        eyelids.reset()
+                        hold.clear()
                     kind = "puff" if filter_.puffing else "eyes" if filter_.eyes else "neutral"
                     self.events.put(("reference", (kind, ref, filter_.profile.cheek_neutral,
                                                     filter_.profile.mouth_neutral, filter_.profile.xr_neutral,
@@ -477,7 +448,7 @@ class Session(threading.Thread):
                     # 'valid' still excludes those frames from recordings.
                     motion = self.mapper_override.apply(
                         standard, expression, filter_.profile, eyelids=eyelids, now=stamp,
-                        measurement=found.motion,
+                        measurement=found.motion, hybrid=found.hybrid,
                     )
                     hold.keep(motion, self.mapper_override, filter_.profile, stamp)
                 now = time.perf_counter()
@@ -492,7 +463,8 @@ class Session(threading.Thread):
                         num,
                         motion,
                         valid,
-                        expression=expression,
+                        detection=found,
+                        image_size=img.shape[1::-1],
                         standard=standard,
                         iphone_axes=filter_.profile.iphone_axes,
                         profile=filter_.profile,
@@ -525,8 +497,6 @@ class Session(threading.Thread):
                     reader.control_status,
                     sender.sender.failure,
                 )
-            if pipeline and pipeline.error is not None:
-                raise pipeline.error
             if reader.error:
                 raise RuntimeError(reader.error)
         except Exception as exc:
@@ -536,8 +506,6 @@ class Session(threading.Thread):
             self.stop.set()
             if sender:
                 sender.close()
-            if pipeline:
-                pipeline.close()
             if tracker:
                 try:
                     tracker.close()

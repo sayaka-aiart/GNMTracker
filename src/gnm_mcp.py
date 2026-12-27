@@ -9,7 +9,6 @@ from pathlib import Path
 HOST = "127.0.0.1"
 PORT = 17852
 TOKEN_FILE = "local-api.token"
-PRESET_IDS = ("edge", "large", "full", "compact", "fast")
 OUTPUT_IDS = ("vbridger", "ifacial", "vbridger_standard", "vts", "combined", "vmc")
 
 
@@ -36,14 +35,13 @@ OPERATIONS = {
         "Read tracker, transmission, calibration, mapper, FPS, latency and VRAM status."
     ),
     "sources": operation(
-        "List current input IDs, presets and output modes. Check before choosing a camera."
+        "List current input IDs and output modes. Check before choosing a camera."
     ),
     "parameters": operation("List adjustable channel names and current gains in percent."),
     "expressions": operation("Read one current face pose and expression snapshot. No images."),
     "set_input": operation(
-        "Select an existing source, inference preset or FPS limit while stopped. Does not start capture.",
+        "Select an existing source or FPS limit while stopped. Does not start capture.",
         source={"type": "integer", "minimum": 0},
-        preset=choice(*PRESET_IDS),
         fps={"type": "integer", "enum": [60, 30, 20]},
     ),
     "set_tracking": operation(
@@ -73,9 +71,10 @@ OPERATIONS = {
         gains={"type": "object", "minProperties": 1, "additionalProperties": integer(0, 300)},
     ),
     "set_mapper": operation(
-        "Switch mapper for this session. Personal uses the already loaded or saved approved model.",
+        "Switch mapper for this session. Only bundled supports hybrid_correction.",
         ("mode",),
         mode=choice("standard", "bundled", "personal"),
+        hybrid_correction=SWITCH,
     ),
 }
 

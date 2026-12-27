@@ -56,14 +56,16 @@ class Capture:
         self.iphone = deque(maxlen=8192)
 
     def web(self, ready, captured, sequence, motion, valid, *, expression=None,
-            standard=None, iphone_axes=True, profile=None):
+            standard=None, iphone_axes=True, profile=None, detection=None, image_size=None):
         values = np.full(len(FIELDS), np.nan)
         cheeks = ()
         observation = None
         if valid:
             if self.training:
                 observation = snapshot(
-                    expression, standard if standard is not None else motion, iphone_axes, profile
+                    detection.expression if detection is not None else expression,
+                    standard if standard is not None else motion, iphone_axes, profile,
+                    detection=detection, image_size=image_size,
                 )
             values[:52] = motion.blend * 100
             values[52:] = motion.pose
