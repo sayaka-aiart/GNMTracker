@@ -2,6 +2,8 @@
 
 [English](README.en.md) · [操作ガイド](使い方.txt) · [パラメーター検索](parameters.html) · [CSV](parameters.csv) · [開発者向けセットアップ](docs/setup.md)
 
+> **GNM Trackerは開発中のベータ版です。** 今後の更新で機能や操作方法が変わる場合があります。
+
 Webカメラや動画に映る1人の顔を追跡し、表情・視線・頭の向きをVTube StudioやVRMアプリに送るWindowsアプリです。Google GNMで顔の729点と3D形状をPC内で推定します。iPhoneや深度カメラなしで使えます。
 
 **0.52.1** では、初回セットアップ中に長いファイル名で展開が止まる問題を修正しました。EXE版とZIP版の両方で、必要なDLLがない場合だけMicrosoftからVisual C++ x64を取得します。その際は管理者の承認が必要です。

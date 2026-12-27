@@ -2,6 +2,8 @@
 
 [日本語](README.md) · [User guide (Japanese)](使い方.txt) · [Search parameters](parameters.html) · [CSV](parameters.csv) · [Build from source](docs/setup.md)
 
+> **GNM Tracker is in beta and under active development.** Features and controls may change in future updates.
+
 GNM Tracker follows one face in a webcam feed or video and sends expressions, gaze and head rotation to VTube Studio and VRM apps. It runs Google GNM on your PC to estimate 729 facial landmarks and 3D shape. An ordinary webcam is enough. The Windows interface is in Japanese.
 
 **Version 0.52.1** fixes setup failures caused by long file paths. Both packages download Visual C++ x64 from Microsoft only if required DLLs are missing. This step needs administrator approval.
