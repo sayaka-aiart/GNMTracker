@@ -1,0 +1,47 @@
+/.venv/
+/build/
+/dist/
+/vendor/
+/models/
+/qa/
+# Separate local repository
+/MimicBody/
+**/__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+tools/app.ico
+
+# Private setup notes, settings, recordings and comparison exports
+/*.local.md
+/*.local.txt
+.env
+.env.*
+!.env.example
+self-test.json
+*.dpapi
+*.log
+settings-v*.json
+webcam.csv
+iphone.csv
+aligned.csv
+summary.csv
+comparison.json
+*.mp4
+*.mov
+*.avi
+*.mkv
+*.webm
+
+# Local models, generated engines and distribution files
+*.engine
+*.onnx
+*.tflite
+*.npz
+!/src/bundled_mapper.npz
+*.moc3
+*.vtube.json
+*.model3.json
+*.zip
+*.exe
+*.dll

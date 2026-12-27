@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GNM Tracker 0.39 ｜ 全パラメーター</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;max-width:1380px;padding:24px 4% 62px;background:#070809;color:#fafafa;font:14px/1.65 "Yu Gothic UI",Meiryo,sans-serif}
+header,nav,.row{display:flex;align-items:center;flex-wrap:wrap;gap:8px}header{justify-content:space-between;border-bottom:1px solid #444;padding-bottom:18px}strong{font-size:19px;font-style:italic;letter-spacing:1px}h1{font-size:clamp(24px,3.3vw,38px);margin:24px 0 8px}p{color:#c7c9d0;margin:7px 0 13px}small{color:#bfc3ca}button,select,input,.csv{font:inherit;background:#141518;color:white;border:1px solid #47494e;border-radius:6px;cursor:pointer;padding:6px 12px;text-decoration:none}button:hover,select:hover{border-color:#eee}.active,.csv{background:white;color:black;font-weight:700}input{cursor:text;min-width:170px;flex:1}.cards{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:21px 0}.cards div{background:#111215;border:1px solid #343539;padding:14px 18px;border-radius:9px}.cards b{font-size:18px}.cards span{height:5px;display:block;border-radius:3px;margin-top:12px;background:linear-gradient(90deg,#34ed9c,#43cbff 45%,#a983ff 73%,#ff63be)}.toolbar{position:sticky;top:0;padding:10px 0;background:#070809;z-index:2}.row{margin-top:10px}table{border-spacing:0;width:100%;text-align:left;font-size:13px}td,th{padding:12px 10px;border-bottom:1px solid #303136;vertical-align:top}th{white-space:nowrap;color:#c4c8cf;background:#17181c}td:first-child{min-width:180px}td:nth-child(2){min-width:136px}td:nth-child(3){white-space:nowrap}td:nth-child(4){min-width:160px}td:last-child{min-width:232px;color:#ccc}tr:hover{background:#16181b}code{font:600 13px/1.6 Consolas,monospace;color:#67edcc;user-select:all}a{color:white}details{margin:8px 0 18px}summary{cursor:pointer}.scroll{overflow:auto}#count{margin-left:auto;color:#bfc3ca}.cap{font-size:12px;font-weight:700;letter-spacing:.04em}footer{color:#a6aab2;font-size:12px;margin-top:18px}@media(max-width:730px){.cards{grid-template-columns:1fr}.toolbar{position:static}body{padding:18px 12px}}
+</style>
+<header><strong>GNM TRACKER　<small>0.39</small></strong><a class="csv" href="parameters.csv" download>CSV で全件保存</a></header>
+<h1>全パラメーター一覧</h1>
+<p>ARKit 52、OpenXR 68、GNM独自83を相互に参照できます。左右は本人基準。名称や変換前後で同じ動きが重複します。<br>姿勢12、VTSの出力先45、GNMの内部表情係数383も別に収録しました。IDはクリックすると選択できます。</p>
+<div class="cards"><div><b>直接接続　100 / 100</b><br>既存 13 ＋ OpenXR差分 22 ＋ GNM独自 65<span></span></div><div><b>VBridger 併用　97 / 100</b><br>既存 10 ＋ OpenXR差分 22 ＋ GNM独自 65<span style="width:97%"></span></div></div>
+<details><summary>設定方法・数値の見方・登録上限</summary>
+<p>① トラッキング開始後に「正面・無表情」を登録。② 送信を止め「表情ごとの調整」→「GNM 独自」で優先18・標準65または任意の65項目以内を選択。③ 直接接続または併用で「GNM 独自」「OpenXR 差分」を必要に応じてオン。④ 送信を開始し、VTSのモデル設定で入力を割り当てます。UDP単独は従来の52項目と姿勢のままです。</p>
+<p>上の枠数は両方オンで標準65を選んだ場合。VTSの標準入力は別枠です。VTSに登録したカスタム入力は選択を外しても残ります。登録枠が埋まると新たなIDに入れ替えられないため、最初は優先18を推奨します。既存の割り当ては自動で削除しません。</p>
+<p>独自の符号付き入力は正面からの変位で、逆方向が負です。未登録時は最初の有効フレームを暫定基準にします。0〜1の項目は距離や割合の絶対量です。数値は感度、表情の強さ、滑らかさ、信頼度により変化します。mmはモデル上の換算値。歯や舌、前後方向は特に誤差を含みます。</p>
+<p>OpenXRの46項目は1対1、14項目は6項目に集約し、8項目はARKitに対応しません。差分22は集約前の14と未対応の8です。眉の上下3点と、そこから計算する眉全体の高さ・傾き・アーチは、同じ変形先に二重に割り当てないでください。</p></details>
+<div class="toolbar"><nav id="groups"></nav><div class="row"><input type="search" id="query" placeholder="名前、ID、対応する入力で検索　例　眉頭 / mouth / GNMXR"><select id="preset" aria-label="出力で絞り込む"><option>すべての出力</option><option>直接 100</option><option>併用 97</option><option>優先18</option><option>標準65</option><option>差分22</option><option>個別選択</option></select><button id="reset">クリア</button><span id="count"></span></div></div>
+<div class="scroll"><table><thead><tr><th>名称・ID</th><th>分類・選択</th><th>範囲・単位</th><th>出力 / 対応名・部位</th><th>動きと注意点</th></tr></thead><tbody id="rows"></tbody></table></div>
+<footer>GNM Tracker 0.39　｜　<a href="https://github.com/DenchiSoft/VTubeStudio">VTube Studio API</a>　・　<a href="https://huggingface.co/google/gnm-expression-mapper-v4">GNM Mapper</a>　・　<a href="https://developer.apple.com/documentation/arkit/arfaceanchor/blendshapelocation/browdownleft">Apple ARKit</a></footer>
+<script>
+const data=/*ROWS*/,get=id=>document.getElementById(id);
+let category='全分類';
+function match(r){let i=get('preset').selectedIndex,p=r[7];if(i===0)return true;if(i<=2)return p.includes(i===1?'直接':'併用')||p.includes('標準65')||p==='差分22';return p.includes(get('preset').value)}
+function render(){
+let q=get('query').value.trim().toLowerCase().split(/\s+/);
+let items=data.filter(r=>(category==='全分類'||r[0]===category)&&match(r)&&q.every(x=>r.join(' ').toLowerCase().includes(x)));
+get('count').textContent=items.length+' 件';
+get('rows').innerHTML=items.map(([group,key,label,range,route,link,note,pack])=>'<tr><td><b>'+label+'</b><br><code>'+key+'</code></td><td>'+group+'<br><small>'+pack+'</small></td><td>'+range+'</td><td>'+route+'<br><small>'+link+'</small></td><td>'+note+'</td></tr>').join('');
+get('groups').querySelectorAll('button').forEach(b=>b.classList.toggle('active',b.dataset.group===category))}
+for(const k of ['全分類',...new Set(data.map(r=>r[0]))]){const b=document.createElement('button');b.dataset.group=k;b.textContent=k+(k==='全分類'?'':' '+data.filter(r=>r[0]===k).length);b.onclick=()=>{category=k;get('preset').selectedIndex=0;render()};get('groups').append(b)}
+get('query').oninput=render;get('preset').onchange=()=>{category='全分類';render()};get('reset').onclick=()=>{category='全分類';get('query').value='';get('preset').selectedIndex=0;render()};render()
+</script></html>

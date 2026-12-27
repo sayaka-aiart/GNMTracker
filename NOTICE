@@ -1,0 +1,10 @@
+GNM Tracker
+Copyright GNM Tracker contributors
+
+This project includes code adapted from GNM Live (obraia/gnm-live),
+gnm_live/trt_backend.py, under the Apache License, Version 2.0.
+GNM Tracker modifies weight streaming, buffer allocation and CUDA graph execution.
+
+GNM Tracker uses Google GNM (google/GNM). The tracking screenshot shows
+landmarks inferred from synthetic sample media by Google LLC (GNM Team).
+Upstream licensing and attribution information is in THIRD_PARTY.md and licenses/.
