@@ -9,3 +9,6 @@ src/edge-fp16.onnx is a modified form of Google GLR-Small v4.0 (ViT Edge XXS)
 (google/glr-v4, Google LLC, Apache License 2.0). GNM Tracker converted
 the original LiteRT graph to ONNX, renamed I/O and applied mixed FP16
 precision. The original landmark order and 729-point outputs are retained.
+
+src/tongue-lift.onnx is a CPU inference model by the GNM Tracker
+contributors, distributed under the Apache License 2.0.

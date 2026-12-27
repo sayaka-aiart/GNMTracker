@@ -76,7 +76,7 @@ def main():
             patch("src.app.LEGACY_CONFIG", Path(temp)),
         ):
             w = Window(new_config)
-        assert w.windowTitle().startswith("GNM Tracker 0.54.1")
+        assert w.windowTitle().startswith("GNM Tracker 0.54.2")
         assert app.applicationName() == "GNM Tracker"
         assert w.routes() == [Route(expressive=True)]
         w.mode.setCurrentIndex(2)

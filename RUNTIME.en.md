@@ -1,15 +1,15 @@
-# GNM Tracker 0.54.1 setup and terms
+# GNM Tracker 0.54.2 setup and terms
 
 Use Windows 11 x64 with a DirectX 12 GPU. Initial setup needs internet access and about 2 GB of free space. Hybrid uses the bundled DirectML FP16 model. Setup tests tracking with a synthetic video. Start the camera and external output manually.
 
 ## Getting started
 
-- **Installer** — Open `GNMTracker-0.54.1-Setup-x64.exe` and select a language. Review the DirectX check and terms, choose a dedicated folder and select **Install**. Wait for the Hybrid test to finish.
-- **ZIP** — Extract `GNMTracker-0.54.1-Windows-x64.zip` to a new folder you can write to. Open `GNMTracker.exe`, choose **English**, read **View terms**, then click **Start setup**. **Cancel** closes the window without downloading anything.
+- **Installer** — Open `GNMTracker-0.54.2-Setup-x64.exe` and select a language. Review the DirectX check and terms, choose a dedicated folder and select **Install**. Wait for the Hybrid test to finish.
+- **ZIP** — Extract `GNMTracker-0.54.2-Windows-x64.zip` to a new folder you can write to. Open `GNMTracker.exe`, choose **English**, read **View terms**, then click **Start setup**. **Cancel** closes the window without downloading anything.
 - **Display language** — The app starts in the setup language unless you already saved a language in GNM Tracker. Use the button at the top right of the main window to switch languages.
 - **Visual C++ x64** — If any required DLLs are missing, setup downloads the [Microsoft redistributable](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist?view=msvc-170), verifies its SHA-256 hash and requests administrator approval to install it. Restart Windows if prompted, then reopen GNM Tracker. See `runtime/vc-runtime.log` for details. This shared Windows component remains installed when you remove GNM Tracker.
 - **Interrupted setup** — Check your internet connection, free space and GPU driver. Reopen GNM Tracker to resume. Setup reuses installed packages. Diagnostics are in `runtime/installer.log`, `runtime/setup.log` and `%LOCALAPPDATA%\GNMTracker\startup-v053.log`.
-- **Updates** — Compatible versions reuse `runtime\<ID>` and `models\<ID>` under `%LOCALAPPDATA%\GNMTracker\shared`. Updating from 0.53 or earlier downloads new files and leaves the old data in place, which may take up roughly 2 GB. See the [upgrade notes](docs/releases/v0.54.1.md#english).
+- **Updates** — Compatible versions reuse `runtime\<ID>` and `models\<ID>` under `%LOCALAPPDATA%\GNMTracker\shared`. Updating from 0.53 or earlier downloads new files and leaves the old data in place, which may take up roughly 2 GB. See the [upgrade notes](docs/releases/v0.54.2.md#english).
 - **Removal** — Remove the installed app from Windows Settings → Apps → Installed apps. Shared files, preferences and calibration remain available to other versions. To reclaim disk space when no version needs those files, close all copies of GNM Tracker and setup, then delete only `%LOCALAPPDATA%\GNMTracker\shared`. Keep its parent folder, which contains preferences and credentials. A future setup will download the files again.
 - **Redistribution** — Share only the original installer or ZIP. A directory used for setup may contain downloaded software and files specific to that PC.
 

@@ -78,7 +78,7 @@ def test_current_tip_can_reverse_during_drop_without_extending_timeout(fps):
     )
     stream = Stream(Settings(names="vpoyo_shared", eyes="blend"))
     mirrored = stream._weights(reflect(right))
-    assert mirrored[SHARED_TONGUE[0]] > 0 and mirrored[SHARED_TONGUE[1]] == 0
+    assert mirrored[SHARED_TONGUE[1]] > 0 and mirrored[SHARED_TONGUE[0]] == 0
     for k in range(3, fps // 2 + 1):
         recovery = frame(t, 1 + k / fps, x=0.2 if k % 2 else -0.2)
         if k / fps > tongue.MAX_AGE:

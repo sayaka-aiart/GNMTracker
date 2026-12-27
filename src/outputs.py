@@ -133,6 +133,7 @@ class Motion:
     geometry_sample: Sample | None = None
     geometry: np.ndarray | None = None  # calibrated geometry, local VTS only
     native_xr: np.ndarray | None = None  # read-only monitor, mapper order
+    tongue_sample: tuple[float, ...] | None = None  # local mouth measurements, no pixels
 
     @classmethod
     def rest(cls):

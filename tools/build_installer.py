@@ -40,6 +40,7 @@ def extract(archive, target):
         bundled_mapper.verify(z.read(files[bundled_mapper.FILE]))
         bundled_mapper.verify_hybrid(z.read(files[bundled_mapper.HYBRID_FILE]))
         bundled_mapper.verify_edge(z.read(files[bundled_mapper.EDGE_FILE]))
+        bundled_mapper.verify_lift(z.read(files[bundled_mapper.LIFT_FILE]))
         for name, entry in files.items():
             dest = target / name
             dest.parent.mkdir(exist_ok=True, parents=True)

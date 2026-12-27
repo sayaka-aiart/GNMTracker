@@ -11,7 +11,7 @@ from src.direct_mapper import MapperEyelids, MapperOverride
 from src.hybrid import MotionEstimator
 from src.outputs import Motion
 from src.response import BLEND
-from src.teacher_response import LID, PUCKER, SMILE, TIGHT, Recovery
+from src.teacher_response import LID, PUCKER, SMILE, TIGHT, Recovery, closure
 from src.regional import LID_SHAPE
 from src.tracker import Tracker
 from tools import package_windows
@@ -156,6 +156,72 @@ def test_learned_response_uses_geometry_for_squint_and_protects_open_mouth():
     state.apply(y, m, 1.02)
     assert 0 < y[TIGHT[0]] <= .19 and y[lips.JAW] == .25
     assert not y[LID[1]] and not y[PUCKER]
+
+
+def test_measured_closure_completes_a_weak_blink_on_that_eye_only():
+    m = measurement()
+    m.blend[LID[0]] = 1.
+    y = m.blend.copy()
+    y[LID[0]], y[LID[1]] = .5, .12
+    state = Recovery()
+    state.apply(y, m, 1.)
+    assert y[LID[0]] == pytest.approx(.9) and y[LID[1]] == .12
+    # The next open sample keeps none of the added closure.
+    m.blend[LID[0]] = .1
+    y[LID[0]] = .12
+    state.apply(y, m, 1.016)
+    assert y[LID[0]] <= .12
+
+
+def test_closure_leaves_open_eyes_alone_and_discounts_a_squint():
+    assert not any(closure(lid, 0.) for lid in (0., .25, .5))
+    steps = [closure(lid, .2) for lid in np.linspace(.5, 1., 26)]
+    assert (np.diff(steps) >= 0).all() and max(np.diff(steps)) < .06 and steps[-1] < 1
+    assert 0 < closure(.8, .6) < closure(.8, .2)
+
+    m = measurement()
+    m.blend[list(LID)] = 1.
+    m.geometry_sample.confidence[:] = .3  # A covered eye is not evidence.
+    y = m.blend * .5
+    Recovery().apply(y, m, 1.)
+    assert y[list(LID)] == pytest.approx([.5, .5])
+
+
+def test_held_closure_damps_landmark_noise_but_never_delays_opening():
+    def run(lids, smooth):
+        state, m, out = Recovery(), measurement(), []
+        for i, lid in enumerate(lids):
+            m.blend[LID[0]] = lid
+            y = np.zeros(52)
+            y[LID[0]] = .4
+            state.apply(y, m, 1 + i / 60, smooth=smooth)
+            out.append(y[LID[0]])
+        return np.array(out)
+
+    noisy = [.95, .75] * 6
+    assert np.ptp(run(noisy, 38)[2:]) < .5 * np.ptp(run(noisy, 0)[2:])
+    blink = [0., .4, .9, 1., .8, .3, 0.]
+    held, plain = run(blink, 38), run(blink, 0)
+    np.testing.assert_allclose(held[:4], plain[:4])
+    np.testing.assert_allclose(held[5:], plain[5:])
+    assert held[5] == pytest.approx(.4) and held[6] < .4
+
+
+def test_closure_belongs_to_the_bundled_hybrid_correction():
+    model, raw = bundled_mapper.load(), measurement()
+    raw.blend[list(LID)] = 1.
+    y = raw.blend * .6
+
+    def run(**options):
+        hybrid = options.pop("hybrid", True)
+        mapper = MapperOverride(model, **{"bundled": True, **options})
+        with patch.object(type(model), "predict", return_value=y[BLEND]):
+            return mapper.apply(Motion.rest(), None, Profile(), eyelids=MapperEyelids(),
+                                measurement=raw, now=1., hybrid=hybrid).blend[list(LID)]
+
+    assert run() == pytest.approx([.92, .92])
+    for option in (dict(hybrid=False), dict(bundled=False), dict(teacher=False)):
+        assert run(**option) == pytest.approx([.6, .6])
 
 
 def test_no_smoothing_preserves_the_transition_guard_but_reset_clears_it():

@@ -13,7 +13,7 @@ sys.path.insert(0, str(ROOT))
 from src import bundled_mapper
 from tools.pack_head import pack_head
 
-VERSION = "0.54.1"
+VERSION = "0.54.2"
 DEST = ROOT / f"dist/GNMTracker-{VERSION}"
 ENV = Path(sys.prefix) / "Lib/site-packages"
 UPSTREAM = ROOT / "vendor/google-gnm"
@@ -77,6 +77,7 @@ PUBLIC_FILES = (
     "parameters.csv",
     bundled_mapper.FILE,
     bundled_mapper.HYBRID_FILE,
+    bundled_mapper.LIFT_FILE,
     bundled_mapper.EDGE_FILE,
     f"docs/releases/v{VERSION}.md",
 )
@@ -90,6 +91,7 @@ def copy_public_files(destination):
     bundled_mapper.verify((destination / bundled_mapper.FILE).read_bytes())
     bundled_mapper.verify_hybrid((destination / bundled_mapper.HYBRID_FILE).read_bytes())
     bundled_mapper.verify_edge((destination / bundled_mapper.EDGE_FILE).read_bytes())
+    bundled_mapper.verify_lift((destination / bundled_mapper.LIFT_FILE).read_bytes())
 
 
 def copy_area(destination):

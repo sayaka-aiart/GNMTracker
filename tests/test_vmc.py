@@ -10,7 +10,7 @@ import numpy as np
 import pytest
 from scipy.spatial.transform import Rotation
 
-from src import geometry, openxr, vmc
+from src import geometry, openxr, response, vmc
 from src.outputs import INDEX, NAMES, Motion, Route
 from src.resample import Output, between
 from src.vmc import Settings, Stream
@@ -308,8 +308,8 @@ def test_vpoyo_signed_sweeps_diagonals_and_retraction():
 
 
 @pytest.mark.parametrize("direction,wire,opposite,gaze1,gaze2", [
-    ("left", "eyeLookOutLeft", "eyeLookOutRight", "eyeLookInLeft", "eyeLookOutRight"),
-    ("right", "eyeLookInLeft", "eyeLookInRight", "eyeLookOutLeft", "eyeLookInRight"),
+    ("left", "eyeLookInLeft", "eyeLookOutRight", "eyeLookInLeft", "eyeLookOutRight"),
+    ("right", "eyeLookOutLeft", "eyeLookInRight", "eyeLookOutLeft", "eyeLookInRight"),
     ("up", "eyeLookUpLeft", "eyeLookDownRight", "eyeLookDownLeft", "eyeLookDownRight"),
     ("down", "eyeLookDownLeft", "eyeLookUpRight", "eyeLookUpLeft", "eyeLookUpRight"),
 ])
@@ -347,15 +347,32 @@ def test_shared_gaze_wink_mirror_and_convergence():
     m.blend[INDEX["eyeBlinkLeft"]] = 1
     v = face(s.packets(m))
     assert v["eyeBlinkLeft"] == 1 and v["eyeBlinkRight"] == 0
-    assert v["eyeLookInRight"] == .75 and v["eyeLookOutLeft"] == 1
+    assert v["eyeLookInRight"] == .75 and v["eyeLookInLeft"] == 1
     s.mirror = True
     v = face(s.packets(m))
     assert v["eyeBlinkRight"] == 1 and v["eyeBlinkLeft"] == 0
-    assert v["eyeLookOutRight"] == .75 and v["eyeLookInLeft"] == 1
+    assert v["eyeLookOutRight"] == .75 and v["eyeLookOutLeft"] == 1
     assert v["mouthDimpleRight"] == pytest.approx(.35)
     s.mirror = False
     neutral = face(s.packets(between(tongue(left=.7), tongue(right=.7), .5)))
     assert not any(neutral[NAMES[i]] for i in vmc.GAZE)
+
+
+@pytest.mark.parametrize("iphone_axes", [False, True])
+@pytest.mark.parametrize("basis,preview,flipped", [
+    ("source", True, False), ("mirror", False, True),
+    ("preview", False, False), ("preview", True, True),
+])
+def test_shared_tongue_follows_output_basis_once(basis, preview, flipped, iphone_axes):
+    opts = Settings(names="vpoyo_shared", eyes="blend", basis=basis)
+    stream = Stream(opts, mirror=opts.mirrored(preview) != iphone_axes)
+    raw = tongue(left=.55, up=.25)
+    before = raw.xr.copy()
+    v = face(stream.packets(response.reflect(raw) if iphone_axes else raw))
+    assert (v["eyeLookInLeft"] > 0) == flipped
+    assert (v["eyeLookOutLeft"] > 0) != flipped
+    assert v["eyeLookUpLeft"] > 0 and v["eyeLookDownLeft"] == 0
+    np.testing.assert_array_equal(raw.xr, before)
 
 
 @pytest.mark.parametrize("eyes", ["off", "bones", "blend", "both"])

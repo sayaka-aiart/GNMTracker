@@ -19,9 +19,11 @@ GNM Tracker's original code uses the [Apache License 2.0](LICENSE). [NOTICE](NOT
 
 Both editions include CPU inference weights (`src/hybrid_v4.npz`) trained on synthetic data from GNM Head and four public demo clips, plus correction coefficients fitted against MediaPipe outputs. Both exclude the MediaPipe runtime, teacher model and training records.
 
-`GNMTracker-0.54.1-Windows-x64.zip` includes the launcher and its source, the app, modified GLR, Hybrid and Mapper weights, selected Google GNM code, four synthetic demos, download locations, checksums and license texts.
+The GNM Tracker contributors provide the CPU tongue lift model (`src/tongue-lift.onnx`) under Apache-2.0. It was trained using mouth regions from eight training clips and three Google GNM demos, using GMR predictions as reference values. The weight file contains no video frames. SHA-256 `b110e4096067ddf9ffc093773ed14701f42b4e2745fe35fbecc4c4498b9f5a94`.
 
-`GNMTracker-0.54.1-Setup-x64.exe` packages the same files with a GPU check and progress helper using [Inno Setup](https://jrsoftware.org/inno-setup), copyright Jordan Russell, Martijn Laan and contributors.
+`GNMTracker-0.54.2-Windows-x64.zip` includes the launcher and its source, the app, modified GLR, Hybrid and Mapper weights, selected Google GNM code, four synthetic demos, download locations, checksums and license texts.
+
+`GNMTracker-0.54.2-Setup-x64.exe` packages the same files with a GPU check and progress helper using [Inno Setup](https://jrsoftware.org/inno-setup), copyright Jordan Russell, Martijn Laan and contributors.
 
 Setup downloads Python, Qt, PyAV, FFmpeg, [ONNX Runtime DirectML](https://pypi.org/project/onnxruntime-directml/1.24.4/) and other runtime dependencies from the publishers. See [RUNTIME.en.md](RUNTIME.en.md) for licenses and third-party notices.
 

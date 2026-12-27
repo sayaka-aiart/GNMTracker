@@ -36,6 +36,7 @@ comparison.json
 # Local models, generated engines and distribution files
 *.engine
 *.onnx
+!/src/tongue-lift.onnx
 *.tflite
 *.npz
 !/src/bundled_mapper.npz

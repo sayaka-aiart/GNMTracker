@@ -22,11 +22,13 @@ GNM Trackerの独自コードには[Apache License 2.0](LICENSE)を適用しま�
 
 両版には、GNM Headから生成したデータと公開デモ4本を使って学習した独自のCPU推論用重み（`src/hybrid_v4.npz`）と、MediaPipeの出力に合わせて調整した補正係数も含まれます。MediaPipe本体、教師モデル、学習時の記録は含みません。
 
-`GNMTracker-0.54.1-Windows-x64.zip` には、ランチャーとソース、アプリ、改変版GLR、HybridとMapperの重み、Google GNMの必要なコードと合成デモ4本、取得先・SHA-256、ライセンス原文を収録しています。
+GNM Tracker独自の舌上げ用CPUモデル（`src/tongue-lift.onnx`）はApache-2.0で配布します。学習用動画8本とGoogle GNMのデモ3本の口元を使い、GMRの推定値を教師として学習しました。重みファイルに映像は含まれません。SHA-256 は `b110e4096067ddf9ffc093773ed14701f42b4e2745fe35fbecc4c4498b9f5a94` です。
+
+`GNMTracker-0.54.2-Windows-x64.zip` には、ランチャーとソース、アプリ、改変版GLR、HybridとMapperの重み、Google GNMの必要なコードと合成デモ4本、取得先・SHA-256、ライセンス原文を収録しています。
 
 Microsoft Visual C++ Redistributable x64 は同梱しません。DLL不足時は、[Microsoftの配布元](https://learn.microsoft.com/ja-jp/cpp/windows/latest-supported-vc-redist?view=msvc-170) からバージョン14.52.37025.0を取得し、同社のインストーラーで導入します。取得先とSHA-256は `packaging/Launcher.cs` にあります。
 
-専用インストーラー `GNMTracker-0.54.1-Setup-x64.exe` は、このZIPの内容とGPUの確認・進捗表示用の補助プログラムを [Inno Setup](https://jrsoftware.org/inno-setup) でまとめたものです。Inno Setup は Jordan Russell と Martijn Laan らの著作物です。
+専用インストーラー `GNMTracker-0.54.2-Setup-x64.exe` は、このZIPの内容とGPUの確認・進捗表示用の補助プログラムを [Inno Setup](https://jrsoftware.org/inno-setup) でまとめたものです。Inno Setup は Jordan Russell と Martijn Laan らの著作物です。
 
 Python、Qt、PyAV、FFmpeg、[ONNX Runtime DirectML](https://pypi.org/project/onnxruntime-directml/1.24.4/) などの実行ライブラリは初回に各配布元から取得します。ライセンスと第三者表記の保存先は [RUNTIME.md](RUNTIME.md) を参照してください。
 

@@ -63,7 +63,7 @@ VPOYO_TONGUE = {
 }
 # VPOYO 1.1.0 switches the two banks of gaze inputs on reception. Each row is
 # (OSC name, assignment shown in VPOYO, target on the avatar). Tested one
-# direction at a time. Both banks use left, right, up, down in screen order.
+# direction at a time. Keep the receiver's assignments stable.
 VPOYO_SHARED = (
     ("eyeLookInRight", "eyeLookOutLeft", "EA_lookLeft"),
     ("eyeLookOutRight", "eyeLookInLeft", "EA_lookRight"),
@@ -76,6 +76,9 @@ VPOYO_SHARED = (
 )
 SHARED_LOOK = [INDEX[key] for key, _, _ in VPOYO_SHARED[:4]]
 SHARED_TONGUE = [INDEX[key] for key, _, _ in VPOYO_SHARED[4:]]
+# The GNMXRTongue morphs move horizontally opposite to the shared gaze bank.
+# Reverse only the two outgoing carriers, after reading the eyes and mirroring.
+SHARED_TONGUE_OUTPUT = [SHARED_TONGUE[1], SHARED_TONGUE[0], *SHARED_TONGUE[2:]]
 TONGUE_XR = tuple(xr.PARAMS.index(name) for name in VPOYO_TONGUE.values())
 TONGUE_INPUTS = [INDEX[name] for name in VPOYO_TONGUE]
 OUT = INDEX["tongueOut"]
@@ -319,7 +322,7 @@ class Stream:
         if s.vpoyo:
             if self.shared:
                 _shared_gaze(b, tracked)
-            _vpoyo_tongue(b, values, tracked, SHARED_TONGUE if self.shared else TONGUE_INPUTS)
+            _vpoyo_tongue(b, values, tracked, SHARED_TONGUE_OUTPUT if self.shared else TONGUE_INPUTS)
             if tracked:
                 _vpoyo_smile(b)
         if s.names == "standard":

@@ -1,9 +1,14 @@
-"""Recover brief tongue motion from the current GLR landmarks before calibration."""
+"""Tongue landmark recovery and Hybrid upper-lip evidence."""
 
 import math
 
+import cv2
+import numpy as np
+
 from . import openxr
+from .chewing import gate
 from .outputs import INDEX
+from .tongue_lift import CurlFilter, Evidence
 
 OUT = INDEX["tongueOut"]
 LEFT, RIGHT, UP, DOWN = (
@@ -12,6 +17,115 @@ LEFT, RIGHT, UP, DOWN = (
 # Mouth corners, lip midpoints, tongue edges and tip in the 729-point GLR.
 LANDMARKS = [510, 135, 226, 233, 137, 721, 381, 393]
 MAX_AGE = 0.23
+
+# Sample in mouth widths with the corners on the horizontal axis.
+_GRID = np.stack(np.meshgrid(np.linspace(-.73, .73, 35), np.linspace(-.68, .72, 35)), -1).astype("f")
+
+
+def lift_sample(bgr, points, model=None):
+    a, b = points[LANDMARKS[0]], points[LANDMARKS[1]]
+    dx, dy = b - a
+    if not dx * dx + dy * dy >= 16**2:
+        return None
+    basis = np.array([[dx, dy], [-dy, dx]], dtype="f")
+    center = (a + b) * .5
+    grid = _GRID @ basis + center
+    height, width = bgr.shape[:2]
+    if not (grid.min() >= 0 and grid[..., 0].max() < width - 1 and grid[..., 1].max() < height - 1):
+        return None
+    patch = cv2.remap(bgr, grid.astype("f", copy=False), None, cv2.INTER_LINEAR).astype("f")
+    blue, green, red = patch.transpose(2, 0, 1)
+    contrast = (.76 * (red - green) + .58 * (blue - green)) / np.maximum(red, 65.)
+    skin = .5 * (contrast[5:16, :4].mean() + contrast[5:16, -4:].mean())
+    mask = np.clip((contrast[:, 6:-6] - skin - .05) * 6.5, 0, 1)
+    bands = float(mask[2:8].mean()), float(mask[8:12].mean()), float(mask[25:31].mean())
+    if model is None:
+        return bands
+    cue = model.measure(bgr, basis, center, points[[LANDMARKS[2], LANDMARKS[3], LANDMARKS[-1]]], mask)
+    return bands if cue is None else (*bands, *cue)
+
+
+class LiftFilter:
+    """Recover a visible upper curl on the calibrated copy, before output resampling."""
+
+    def __init__(self):
+        self.reset()
+
+    def reset(self):
+        self.last = self.extended = self.curl = None
+        self.delta = 0.
+
+    def apply(self, motion, sample, profile, now):
+        xr = motion.xr
+        gain = profile.xr_gains[UP] * profile.strength / 110
+        reach_gain = profile.gains[OUT] * profile.strength / 110
+        if (sample is None or xr is None or not gain or not reach_gain
+                or not all(math.isfinite(v) for v in sample)):
+            self.reset()
+            return
+        dt = now - self.last if self.last is not None else 0.
+        if not 0 < dt < .15:
+            self.reset()
+            dt = 0.
+        self.last = now
+        reach = motion.blend[OUT] / reach_gain
+        self._upper(motion, sample[:3], profile, now, dt, gain, reach_gain, reach)
+        if len(sample) == 3:
+            self.curl = None
+            return
+        if self.curl is None:
+            self.curl = CurlFilter()
+            dt = 0.
+
+        def normalized(channel):
+            scale = profile.xr_gains[channel] * profile.strength / 110
+            return xr[channel] / scale if scale else 0.
+
+        amount = self.curl.step(
+            Evidence(*sample[3:]), now, dt, reach, abs(normalized(LEFT) - normalized(RIGHT)),
+            normalized(UP), normalized(DOWN), profile.smooth / 38,
+        )
+        # Preserve the existing full-height curl and the raw measurement.
+        # Only reduce opposing downward drive for a clear additional lift.
+        delta = max(0., amount - motion.xr[UP] / gain) * gate(amount, .03, .115)
+        if delta:
+            if motion.xr is xr:
+                motion.xr = xr.copy()
+            motion.xr[UP] = min(1., motion.xr[UP] + delta * gain)
+            motion.xr[DOWN] *= 1 - .88 * gate(delta, .13, .25)
+
+    def _upper(self, motion, sample, profile, now, dt, gain, reach_gain, out):
+        xr = motion.xr
+        upper, lip, lower = sample
+        color = gate(lip, .055, .275) * (1 - gate(lower, .15, .34))
+        if out >= .17:
+            self.extended = now
+        if color < .10 and out < .06:
+            self.extended = None
+            self.delta = 0.
+            return
+        recent = 0. if self.extended is None else 1 - gate(now - self.extended, .30, .46)
+        support = color * max(gate(out, .035, .15), recent)
+        if not recent and out < .035:
+            self.delta = 0.
+            return
+        # Three coefficients fitted to the GMR residual on the paired clips.
+        side = min(.45, abs(xr[LEFT] - xr[RIGHT]))
+        level = .29124265 + .55770447 * min(.55, (upper + lip) * .5) + .03972943 * side
+        target = min(.62, max(0., support * (level - xr[UP] / gain)))
+        tau = .021 * profile.smooth / 38
+        alpha = -math.expm1(-dt / tau) if dt and tau else 1.
+        self.delta += alpha * (target - self.delta)
+        if self.delta > 1e-6:
+            motion.xr = xr.copy()
+            motion.xr[UP] = min(1., xr[UP] + self.delta * gain)
+            # The tip may briefly disappear behind the upper lip. VPOYO
+            # multiplies all four directions by the visible extension.
+            if support > 0 and recent > 0:
+                floor = .18 * gate(motion.xr[UP], .18, .40) * reach_gain
+                if floor > motion.blend[OUT]:
+                    motion.blend = motion.blend.copy()
+                    motion.blend[OUT] = floor
 
 
 def _ramp(x, lo, hi):

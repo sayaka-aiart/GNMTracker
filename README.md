@@ -4,17 +4,17 @@
 
 > **GNM Trackerは開発中のベータ版です。** 今後の更新で機能や操作方法が変わる場合があります。
 
-## Windows版をダウンロード（0.54.1 Beta）
+## Windows版をダウンロード（0.54.2 Beta）
 
-**[⬇ インストーラー版（推奨）](https://github.com/sayaka-aiart/GNMTracker/releases/download/v0.54.1/GNMTracker-0.54.1-Setup-x64.exe)**　**[⬇ ZIP版](https://github.com/sayaka-aiart/GNMTracker/releases/download/v0.54.1/GNMTracker-0.54.1-Windows-x64.zip)**
+**[⬇ インストーラー版（推奨）](https://github.com/sayaka-aiart/GNMTracker/releases/download/v0.54.2/GNMTracker-0.54.2-Setup-x64.exe)**　**[⬇ ZIP版](https://github.com/sayaka-aiart/GNMTracker/releases/download/v0.54.2/GNMTracker-0.54.2-Windows-x64.zip)**
 
-Windows 11 x64・DirectX 12対応GPU向けです。初回セットアップにはインターネット接続が必要です。 [リリースノートとSHA-256](https://github.com/sayaka-aiart/GNMTracker/releases/tag/v0.54.1)
+Windows 11 x64・DirectX 12対応GPU向けです。初回セットアップにはインターネット接続が必要です。 [リリースノートとSHA-256](https://github.com/sayaka-aiart/GNMTracker/releases/tag/v0.54.2)
 
 ---
 
 Webカメラや動画に映る1人の顔を追跡し、表情・視線・頭の向きをVTube StudioやVRMアプリに送るWindowsアプリです。Google GNMで顔の729点と3D形状をPC内で推定します。iPhoneや深度カメラなしで使えます。
 
-## 0.54.1 Beta の使い方
+## 0.54.2 Beta の使い方
 
 インストーラー版・ZIP版ともに **Hybrid専用** です。GPUはDirectML FP16で顔の729点を検出し、CPUは383個の表情係数、頭部姿勢、視線、頬の動きを推定します。モデルの選択や、初回のGPU用エンジン作成は不要です。
 
@@ -30,23 +30,23 @@ Webカメラや動画に映る1人の顔を追跡し、表情・視線・頭の�
 
 Windows 11 x64、DirectX 12対応GPU、初回のインターネット接続が必要です。システムドライブに2 GB以上の空きを推奨します。GeForce RTX 4070とAMD Radeon内蔵GPUで動作を確認しました。AMD・Intelの単体GPUでの互換性や速度は未検証です。
 
-GitHubの **Releases → v0.54.1 → Assets** から、次のどちらか1つをダウンロードしてください。初めての方にはインストーラー版をおすすめします。`Source code (zip)` は開発用のソース一式です。
+GitHubの **Releases → v0.54.2 → Assets** から、次のどちらか1つをダウンロードしてください。初めての方にはインストーラー版をおすすめします。`Source code (zip)` は開発用のソース一式です。
 
 | 配布ファイル | 導入方法 |
 | --- | --- |
-| `GNMTracker-0.54.1-Setup-x64.exe` | 言語を選び、DirectXの確認結果と利用条件を確認して専用フォルダーにインストールします。スタートメニューから起動できます。 |
-| `GNMTracker-0.54.1-Windows-x64.zip` | 書き込み可能な新しいフォルダーにすべて展開します。`GNMTracker.exe` を開き、言語を選んで「利用条件を読む」で内容を確認し、「セットアップ開始」を押します。 |
+| `GNMTracker-0.54.2-Setup-x64.exe` | 言語を選び、DirectXの確認結果と利用条件を確認して専用フォルダーにインストールします。スタートメニューから起動できます。 |
+| `GNMTracker-0.54.2-Windows-x64.zip` | 書き込み可能な新しいフォルダーにすべて展開します。`GNMTracker.exe` を開き、言語を選んで「利用条件を読む」で内容を確認し、「セットアップ開始」を押します。 |
 
 配布ファイルはコード署名していません。ダウンロード先でPowerShellを開き、選んだファイルの行を実行してください。表示されたハッシュが、対応する `.sha256` ファイルの先頭64桁と一致することを確認できます。
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\GNMTracker-0.54.1-Setup-x64.exe
-Get-FileHash -Algorithm SHA256 .\GNMTracker-0.54.1-Windows-x64.zip
+Get-FileHash -Algorithm SHA256 .\GNMTracker-0.54.2-Setup-x64.exe
+Get-FileHash -Algorithm SHA256 .\GNMTracker-0.54.2-Windows-x64.zip
 ```
 
 初回に同梱のONNXと配布元から取得したモデル・ライブラリのSHA-256を照合し、合成動画で追跡をテストします。Visual C++ x64が不足している場合はMicrosoftから取得し、管理者の承認を求めます。
 
-**[0.53以前からの更新](docs/releases/v0.54.1.md)** では保存先のIDが変わり、実行環境とモデルを再取得します。旧データは `%LOCALAPPDATA%\GNMTracker\shared` に残ります（構成によって約2 GB）。[保存場所と利用条件](RUNTIME.md)
+**[0.53以前からの更新](docs/releases/v0.54.2.md)** では保存先のIDが変わり、実行環境とモデルを再取得します。旧データは `%LOCALAPPDATA%\GNMTracker\shared` に残ります（構成によって約2 GB）。[保存場所と利用条件](RUNTIME.md)
 
 ## まずデモで試す
 
@@ -90,11 +90,16 @@ Get-FileHash -Algorithm SHA256 .\GNMTracker-0.54.1-Windows-x64.zip
 
 VPOYOの2つの設定では、左右の口角の値を保ち、笑顔の強さに応じて上下の唇の同時持ち上げ（`mouthShrugUpper` と `mouthShrugLower`）を最大72%抑えます。口を開く、すぼめる、頬をふくらませる、舌を出すなどの動きが強いときは補正が外れます。補正はVPOYOへの送信時だけにかかります。
 
-舌先と唇の位置、口内の明るさから、一時的に弱まった舌出しを補います。先読みはせず、補正は直近の検出から最長230 msで終了します。閉口や顔を見失ったときはリセットします。
+「両目共通の視線 ＋ OpenXR 舌4方向」は、ミラー設定に合わせた後、舌の左右だけを送信時に反転します。割り当ては上の表のままです。以前の逆向きを手動で直していた場合は、左右の割り当てを表に戻してください。
 
 **ほかのVRMアプリ** ではパーフェクトシンク、ARKit名、VRM標準の表情を選べます。頭は回転のみで、位置は0です。首が縮む場合は受信側で骨の位置の適用をオフにします。[VMCと旧版の割り当て](使い方.txt)
 
 ## 表情の調整とiPhone比較
+
+Hybridの **表情ごとの調整 → 目・眉・頬・口元を補正** で、舌の持ち上げと左右の頬を補えます。
+
+- 舌先と唇の位置、口内の明るさを使う従来の舌出し補正は最長230 msです。同梱の小型モデル（約40 KB）がCPUで口元の画像を解析し、唇をなぞる動きや小さな巻き上げを補います。上向きの反応が明確なときは、同時に出る下向きの値を弱めます。上唇付近に舌の色が見える間、直近460 msの舌出しも手がかりにして `GNMXRTongueUp` を補います。顔を見失うと補正履歴を消去します。
+- 頬は口を軽く閉じて **正面・無表情** を登録し、VTube Studioで `MTCheekPuffLeft` と `MTCheekPuffRight` を割り当てます。輪郭と頬の動きから片頬の移動を補います。両頬は口幅・口角・輪郭の変化を組み合わせ、しかめ顔や頬を戻す途中で膨らみすぎるのを抑えます。**両頬** を別途登録した場合は、その測定範囲を優先します。
 
 **表情ごとの調整** ではARKit互換52項目に加えて、OpenXR計測68項目のうち差分22項目、GNM独自83項目のうち最大65項目を追加できます。追加出力は初期状態でオフです。VTSのカスタム入力は直接接続で最大100、併用で最大97です。[項目ごとの範囲と出力先](parameters.html)
 
@@ -123,8 +128,8 @@ Windows 11、Ryzen 9 9900X、GeForce RTX 4070とAMD Radeon内蔵GPUを搭載し�
 
 | GPUの選択 | 追跡できた枚数 | 実追跡 | 処理時間の中央値 | 95パーセンタイル |
 | --- | ---: | ---: | ---: | ---: |
-| 高性能GPUを優先（自動） | 1,800 / 1,800 | 60.00 fps | 10.87 ms | 12.39 ms |
-| Radeon内蔵GPUを指定 | 400 / 1,800 | 13.36 fps | 83.22 ms | 91.22 ms |
+| 高性能GPUを優先（自動） | 1,800 / 1,800 | 60.00 fps | 10.11 ms | 14.20 ms |
+| Radeon内蔵GPUを指定 | 399 / 1,800 | 13.29 fps | 83.87 ms | 91.64 ms |
 
 処理時間はフレームの取得から追跡結果が得られるまでです。カメラの露光やアバターの描画は含みません。セットアップが成功しても、GPUや同時に使うアプリによって速度は変わります。実追跡が入力速度と追跡上限の低い方の75%を3秒間下回ると、プレビューの下に警告が出ます。
 

@@ -182,7 +182,7 @@ class MapperDialog(QDialog):
         self.teacher.setChecked(
             self.selection.teacher if current == BUNDLED else parent.cfg.get("hybrid_teacher", True) is True
         )
-        self.teacher.setToolTip("正面登録後は唇3か所の間隔から閉じ残りも補正します。追跡中にMediaPipeは動作しません。")
+        self.teacher.setToolTip("正面登録後は唇3か所の間隔から閉じ残りも補正します。\n目は実測で閉じたときだけ閉眼値を補います。追跡中にMediaPipeは動作しません。")
         box.addLayout(row(self.trial, self.teacher, None, self.remember))
         self.description = label("")
         self.description.setWordWrap(True)

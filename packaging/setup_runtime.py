@@ -21,7 +21,7 @@ STATE = ROOT / "runtime"
 RUNTIME = Path(sys.executable).resolve().parents[1]
 LOCK = ROOT / "packaging/windows.lock"
 MODEL_LOCK = ROOT / "packaging/models.lock"
-VERSION = "0.54.1"
+VERSION = "0.54.2"
 
 
 def digest(path):

@@ -16,10 +16,12 @@ from .cheeks import (
     EDGE_X,
     GAP,
     JAW,
+    LIFT,
     OUTER_X,
     PATCH_X,
     PITCH,
     PUCKER,
+    PUFF,
     QUALITY,
     SMILE,
     WIDTH,
@@ -31,6 +33,96 @@ from .mouth_position import reliable
 def gate(value, low, high):
     x = min(1.0, max(0.0, (value - low) / (high - low)))
     return x * x * (3.0 - 2.0 * x)
+
+
+def _transfer(sample, ref, d, i):
+    """One cheek moves out while the other relaxes, in sensor coordinates."""
+    side, other = d[i], d[1 - i]
+    edge, rim, patch = side[EDGE_X], side[OUTER_X], side[PATCH_X]
+    trust = gate(min(sample[i, EDGE_Q], ref[i, EDGE_Q]), .42, .79)
+    trust *= gate(min(sample[i, QUALITY], ref[i, QUALITY]), .45, .79)
+    trust *= 1 - gate(abs(side[YAW]), 2., 5.)
+    trust *= 1 - gate(abs(side[PITCH]), 3., 7.)
+    trust *= 1 - gate(sample[i, GAP], 1.4, 3.)
+    # A wide smile can pull both cheeks outward, even with the mouth shut.
+    trust *= 1 - gate(.5 * (side[WIDTH] + other[WIDTH]), .9, 1.8)
+    trust *= gate(patch, .25, 1.25) * gate(patch - other[PATCH_X], .55, 1.75)
+    trust *= gate(rim, .15, .95) * gate(rim - other[OUTER_X], .05, .60)
+    trust *= gate(edge - other[EDGE_X], 1., 3.1) * (1 - gate(abs(edge - rim), 6., 10.))
+    return min(1., max(0., edge - .6) / 6 * trust)
+
+
+class PuffFilter:
+    """Add visible transfers and sustained bilateral pressure to local cheek controls."""
+
+    def __init__(self):
+        self.reset()
+
+    def reset(self):
+        self.last = None
+        self.pressure = self.duration = self.support = 0.
+        self.transfer = [0., 0.]
+
+    def apply(self, motion, sample, profile, now):
+        gain = profile.gains[PUFF] * profile.strength / 110
+        # A user-measured full puff already defines the response range.
+        if (not gain or profile.cheek_neutral is None or profile.cheek_full is not None
+                or motion.chewing is None
+                or sample is None or not np.isfinite(sample).all()
+                or min(sample[:, QUALITY]) < .45):
+            self.reset()
+            return
+        dt = now - self.last if self.last is not None else 0.
+        if not 0 < dt < .15:
+            self.reset()
+            dt = 0.
+        self.last = now
+        ref = np.asarray(profile.cheek_neutral)
+        d = sample - ref
+        a, b = d
+        narrowing = -.5 * (a[WIDTH] + b[WIDTH])
+        drop = -.5 * (a[LIFT] + b[LIFT])
+        narrow = gate(narrowing, 1., 2.65)
+        lower = gate(drop, .25, 1.55)
+        balanced = 1 - gate(abs(a[LIFT] - b[LIFT]), 1., 2.5)
+        sealed = (1 - gate(sample[0, GAP], 2.7, 4.3)) * (
+            1 - gate(motion.blend[JAW] - motion.blend[CLOSE], .055, .12)
+        )
+        front = (1 - gate(abs(a[YAW]), 4., 7.)) * (1 - gate(abs(a[PITCH]), 6., 10.))
+        quality = gate(min(sample[:, QUALITY]), .45, .79)
+        cue = narrow * lower * balanced * sealed * front * quality
+        smooth = profile.smooth / 38
+        alpha = -math.expm1(-dt / (.07 * smooth)) if dt and smooth else 1.
+        self.pressure += alpha * (cue - self.pressure)
+        # Fitted on neutral-relative cheek recordings. Require sustained evidence
+        # before adding volume, so a passing pucker does not inflate both cheeks.
+        amount = .79682274 * self.pressure
+        volume = motion.chewing[:2]
+        # A narrowing, still-open mouth is often a vowel. Let small changes
+        # in the fitted gap through only after a fully closed onset.
+        if amount * (1 - min(volume)) > .10 and (self.duration > 0 or sealed >= .99):
+            self.duration += dt
+        else:
+            self.duration = 0.
+        # A frown can lower the corners without much narrowing. Also check
+        # that the outline isn't moving inward as the cheeks deflate.
+        outline = .5 * (a[EDGE_X] + b[EDGE_X])
+        support = gate(narrowing - .8 * drop, -.38, .20) * gate(outline, -.45, .15)
+        # Avoid amplifying an already strong bilateral puff on pursed lips.
+        support *= 1 - gate(min(volume), .12, .55) * gate(narrowing, 3., 5.)
+        alpha = -math.expm1(-dt / (.04 * smooth)) if dt and smooth else 1.
+        self.support += alpha * (support - self.support)
+        amount *= gate(self.duration, .10, .30)
+        amount *= self.support
+        alpha = -math.expm1(-dt / (.055 * smooth)) if dt and smooth else 1.
+        result = motion.chewing.copy()
+        for i in range(2):
+            self.transfer[i] += alpha * (_transfer(sample, ref, d, i) - self.transfer[i])
+            # The calibrated output has already been reflected by response.apply.
+            j = 1 - i if profile.iphone_axes else i
+            boosted = volume[j] + amount * max(0., gain - volume[j])
+            result[j] = min(1., max(boosted, self.transfer[i] * gain))
+        motion.chewing = result
 
 
 def measure_bite(motion, baseline, step):

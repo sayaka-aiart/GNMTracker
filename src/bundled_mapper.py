@@ -18,6 +18,16 @@ EDGE_PATH = Path(__file__).with_name("edge-fp16.onnx")
 EDGE_SHA256 = "452d1c9dfd65ab9df6f4da28cd720be815578648e1d6a02b74b89388b335227e"
 
 
+LIFT_FILE = "src/tongue-lift.onnx"
+LIFT_PATH = Path(__file__).with_name("tongue-lift.onnx")
+LIFT_SHA256 = "b110e4096067ddf9ffc093773ed14701f42b4e2745fe35fbecc4c4498b9f5a94"
+
+
+def verify_lift(data):
+    if hashlib.sha256(data).hexdigest() != LIFT_SHA256:
+        raise ValueError("Tongue lift model checksum mismatch")
+
+
 def verify_edge(data):
     if hashlib.sha256(data).hexdigest() != EDGE_SHA256:
         raise ValueError("DirectML Edge model checksum mismatch")

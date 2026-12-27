@@ -379,6 +379,7 @@ class Session(threading.Thread):
                         filter_.corner_state = None
                         filter_.position.reset()
                         filter_.chewing.reset()
+                        filter_.puff.reset()
                 packet = None
                 if reader.ready.wait(0.05):
                     if self.stop.wait(max(0, next_infer - time.perf_counter())):

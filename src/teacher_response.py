@@ -12,6 +12,9 @@ ROUND = (1.2672708, 0.8808555, 0.1742437)
 ASYMMETRY = (0.4550753, 0.2675152, 0.1887259, 0.7154333)
 SEAL = (0.9894336, 2.7432704, 0.5127572)
 RELEASE = (0.4209101, 0.0132552, 0.4326421)
+# Measured lid at onset and full effect, squint discount, strength. Chosen against
+# GMR on eight clips, since the bundled Mapper was trained on GMR coefficients.
+CLOSURE = (0.5, 1.0, 0.3, 0.8)
 
 JAW, CLOSE, PUCKER, PUFF, TONGUE = (
     INDEX[name] for name in ("jawOpen", "mouthClose", "mouthPucker", "cheekPuff", "tongueOut")
@@ -47,6 +50,11 @@ def lips(y, raw):
     y[JAW] = jaw - gap * max(allow * closed, .69 * narrow) * (1 - gate(gap, .075, .15))
 
 
+def closure(lid, squint):
+    """Share of the missing blink to add, only once the measured eyelids are mostly closed."""
+    return CLOSURE[3] * gate(lid - CLOSURE[2] * max(0., squint - .25), *CLOSURE[:2])
+
+
 class Recovery:
     """Per-stream pucker and eyelid corrections without look-ahead."""
 
@@ -54,6 +62,7 @@ class Recovery:
         self.stamp = None
         self.closed = [None, None]
         self.last = [0., 0.]
+        self.lift = [0., 0.]
         self.pucker = None
 
     def _steady_pucker(self, y, sample, raw, dt, smooth):
@@ -91,6 +100,7 @@ class Recovery:
         self._steady_pucker(y, sample, raw, dt, smooth)
         if not continuous:
             self.closed = [None, None]
+            self.lift = [0., 0.]
         self.stamp = now
         if sample is None or now is None:
             self.stamp = None
@@ -105,6 +115,14 @@ class Recovery:
             key = LID[side]
             blink, lid = float(y[key]), float(raw[key])
             previous, self.last[side] = self.last[side], lid
+            lift = quality * closure(lid, float(raw[TIGHT[side]]))
+            if smooth and continuous and lid > CLOSURE[0]:
+                # Landmark noise flickers on a held smile. Close at once, ease off
+                # while still narrowed, and drop everything when the eye opens.
+                lift = max(lift, self.lift[side] * math.exp(-dt / (.002 * smooth)))
+            self.lift[side] = lift
+            blink += lift * (1. - blink)
+            y[key] = blink
             if lid >= .55 and quality:
                 self.closed[side] = now
             start = self.closed[side]

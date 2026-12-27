@@ -12,11 +12,13 @@ from src import bundled_mapper
 from tools import build_installer, package_windows
 
 
-def archive(tmp_path, extra=(), mapper=None, hybrid=None, edge=None):
+def archive(tmp_path, extra=(), mapper=None, hybrid=None, edge=None, lift=None):
     path = tmp_path / "source.zip"
     with ZipFile(path, "w") as z:
         for name in (*package_windows.FILES, *extra):
             data = name
+            if name == bundled_mapper.LIFT_FILE:
+                data = bundled_mapper.LIFT_PATH.read_bytes() if lift is None else lift
             if name == bundled_mapper.EDGE_FILE:
                 data = bundled_mapper.EDGE_PATH.read_bytes() if edge is None else edge
             if name == bundled_mapper.HYBRID_FILE:
@@ -26,6 +28,11 @@ def archive(tmp_path, extra=(), mapper=None, hybrid=None, edge=None):
             z.writestr(package_windows.NAME + "/" + name, data)
     path.with_suffix(".zip.sha256").write_text(build_installer.sha256(path))
     return path
+
+
+def test_corrupt_lift_model_is_rejected(tmp_path):
+    with pytest.raises(ValueError, match="Tongue lift model checksum"):
+        build_installer.extract(archive(tmp_path, lift=b"broken"), tmp_path / "corrupted")
 
 
 def test_installer_payload(tmp_path):

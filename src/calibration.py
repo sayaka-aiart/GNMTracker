@@ -10,8 +10,9 @@ import numpy as np
 from . import corners as lip_tips
 from . import geometry, mouth_position, openxr, response
 from .cheeks import PUFF, SHAPE, SMILE, CheekFilter, expansion, neutral_sample
-from .chewing import ChewingFilter, gate
+from .chewing import ChewingFilter, PuffFilter, gate
 from .outputs import INDEX, NAMES, Motion
+from .tongue import LiftFilter
 
 
 def defaults():
@@ -257,6 +258,8 @@ class Calibrator:
         self.geometry = geometry.Filter()
         self.position = mouth_position.PositionFilter()
         self.chewing = ChewingFilter()
+        self.lift = LiftFilter()
+        self.puff = PuffFilter()
         self.position_samples = []
         self.xr_samples = []
         self.geometry_samples = []
@@ -272,6 +275,8 @@ class Calibrator:
         self.found = None
 
     def start(self, eyes=False, puff=False):
+        self.lift.reset()
+        self.puff.reset()
         self.position_samples = []
         self.xr_samples = []
         self.geometry_samples = []
@@ -293,6 +298,13 @@ class Calibrator:
         )
         if self.profile.expression_response and self.profile.neutral is not None:
             align_gaze(adjusted, self.profile, self.pressure, now if motion is not None else None)
+        if self.hybrid:
+            if motion is None or progress is not None or ref is not None or not self.profile.expression_response:
+                self.lift.reset()
+                self.puff.reset()
+            else:
+                self.lift.apply(adjusted, motion.tongue_sample, self.profile, now)
+                self.puff.apply(adjusted, motion.cheek_sample, self.profile, now)
         return adjusted, progress, ref
 
     def _step(self, motion, now):

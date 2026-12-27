@@ -26,7 +26,8 @@ from .fit import HOLD_SECONDS, LandmarkFit
 from .head import head_path
 from .outputs import Motion, Retarget
 from .directml import DirectMLBackend
-from .tongue import Tongue
+from .tongue import Tongue, lift_sample
+from .tongue_lift import CurlModel
 
 
 @dataclass
@@ -129,6 +130,7 @@ class Tracker:
             self.landmark_ids.setflags(write=False)
             self.detector = load_detector()
             self.estimator = MotionEstimator(self.landmark_ids)
+            self.curl_model = CurlModel()
             self.mapper = Mapper()
             self.puff_ids = [self.mapper.names.index("cheek_puff_" + s) for s in ("l", "r")]
             self.fit = LandmarkFit(head_path(MODELS / "head"), self.landmark_ids)
@@ -269,6 +271,7 @@ class Tracker:
         # Keep the original 68 mapper values intact for the native XR monitor.
         extra = np.clip(xr[self.mapper.xr_ids], 0, 1)
         self.tongue.apply(blend, extra, pts, sigma, visible, stamp, bgr)
+        tongue_sample = lift_sample(bgr, pts, self.curl_model)
         self.lost = 0
         self.seen = stamp
         times = (np.diff([t0, t1, t2, t3, time.perf_counter()]) * 1000).tolist()
@@ -277,7 +280,7 @@ class Tracker:
                 blend, pose, puff, sample, position_sample=position,
                 xr=extra,
                 geometry_sample=geometry.measure(self.fit, pose, xr[self.mapper.tongue_id]),
-                native_xr=np.clip(xr, 0, 1),
+                native_xr=np.clip(xr, 0, 1), tongue_sample=tongue_sample,
             ),
             pts, xr, before, after, float(med), times, True, exp,
             landmark_sigma=sigma, landmark_visible=visible, landmark_ids=self.landmark_ids,

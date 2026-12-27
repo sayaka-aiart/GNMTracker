@@ -4,17 +4,17 @@
 
 > **GNM Tracker is in beta and under active development.** Features and controls may change in future updates.
 
-## Download for Windows (0.54.1 Beta)
+## Download for Windows (0.54.2 Beta)
 
-**[⬇ Installer (recommended)](https://github.com/sayaka-aiart/GNMTracker/releases/download/v0.54.1/GNMTracker-0.54.1-Setup-x64.exe)** · **[⬇ ZIP archive](https://github.com/sayaka-aiart/GNMTracker/releases/download/v0.54.1/GNMTracker-0.54.1-Windows-x64.zip)**
+**[⬇ Installer (recommended)](https://github.com/sayaka-aiart/GNMTracker/releases/download/v0.54.2/GNMTracker-0.54.2-Setup-x64.exe)** · **[⬇ ZIP archive](https://github.com/sayaka-aiart/GNMTracker/releases/download/v0.54.2/GNMTracker-0.54.2-Windows-x64.zip)**
 
-Requires Windows 11 x64 and a DirectX 12 GPU. An internet connection is required for initial setup. [Release notes and SHA-256 checksums](https://github.com/sayaka-aiart/GNMTracker/releases/tag/v0.54.1)
+Requires Windows 11 x64 and a DirectX 12 GPU. An internet connection is required for initial setup. [Release notes and SHA-256 checksums](https://github.com/sayaka-aiart/GNMTracker/releases/tag/v0.54.2)
 
 ---
 
 GNM Tracker follows one face in a webcam feed or video and sends expressions, gaze and head rotation to VTube Studio and VRM apps. It runs Google GNM on your PC to estimate 729 facial landmarks and 3D shape. An ordinary webcam is enough.
 
-## Using Hybrid in 0.54.1 Beta
+## Using Hybrid in 0.54.2 Beta
 
 Both Windows packages use **Hybrid**. DirectML FP16 detects 729 facial landmarks on the GPU. The CPU estimates 383 expression coefficients, head pose, gaze and cheek motion. Setup requires no model selection or GPU engine build.
 
@@ -30,23 +30,23 @@ Choose the initial language during setup. Use **English** or **日本語** at th
 
 Use Windows 11 x64 with a DirectX 12 GPU. Allow 2 GB of free space and an internet connection for setup. We tested a GeForce RTX 4070 and an integrated AMD Radeon. Compatibility and performance on discrete AMD and Intel GPUs remain unverified.
 
-Download one of the following files from **Releases → v0.54.1 → Assets** on GitHub. The installer is recommended for first-time users. `Source code (zip)` contains the source files for developers.
+Download one of the following files from **Releases → v0.54.2 → Assets** on GitHub. The installer is recommended for first-time users. `Source code (zip)` contains the source files for developers.
 
 | Package | How to install |
 | --- | --- |
-| `GNMTracker-0.54.1-Setup-x64.exe` | Choose **English**, review the DirectX check and terms, then install in a dedicated folder. Launch from the Start menu. |
-| `GNMTracker-0.54.1-Windows-x64.zip` | Extract everything into a new writable folder. Open `GNMTracker.exe`, choose **English**, read the notices under **View terms** and click **Start setup**. |
+| `GNMTracker-0.54.2-Setup-x64.exe` | Choose **English**, review the DirectX check and terms, then install in a dedicated folder. Launch from the Start menu. |
+| `GNMTracker-0.54.2-Windows-x64.zip` | Extract everything into a new writable folder. Open `GNMTracker.exe`, choose **English**, read the notices under **View terms** and click **Start setup**. |
 
 The binaries are unsigned. In the download folder, run the PowerShell command for your file. Compare the hash with the first 64 characters in the matching `.sha256` file.
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\GNMTracker-0.54.1-Setup-x64.exe
-Get-FileHash -Algorithm SHA256 .\GNMTracker-0.54.1-Windows-x64.zip
+Get-FileHash -Algorithm SHA256 .\GNMTracker-0.54.2-Setup-x64.exe
+Get-FileHash -Algorithm SHA256 .\GNMTracker-0.54.2-Windows-x64.zip
 ```
 
 First setup verifies the bundled ONNX model and downloaded files against SHA-256 hashes and tests tracking on synthetic video. If Visual C++ x64 is missing, setup downloads it from Microsoft and requests administrator approval.
 
-**[Upgrading from 0.53 or earlier](docs/releases/v0.54.1.md#english)** changes the cache IDs. Setup downloads a new runtime and model files. Old files remain in `%LOCALAPPDATA%\GNMTracker\shared` and may take up roughly 2 GB depending on your installation. [File locations and terms](RUNTIME.en.md)
+**[Upgrading from 0.53 or earlier](docs/releases/v0.54.2.md#english)** changes the cache IDs. Setup downloads a new runtime and model files. Old files remain in `%LOCALAPPDATA%\GNMTracker\shared` and may take up roughly 2 GB depending on your installation. [File locations and terms](RUNTIME.en.md)
 
 ## Try a demo first
 
@@ -92,11 +92,16 @@ Leave `tongueOut`, `mouthDimpleLeft/Right` and `mouthRollUpper/Lower` on **自�
 
 Both VPOYO presets preserve the two mouth corner values. As a smile deepens, the sender reduces simultaneous upper and lower lip shrugs (`mouthShrugUpper` and `mouthShrugLower`) by up to 72%. This adjustment fades out when you open or purse your lips, puff your cheeks or stick out your tongue. It applies only to VPOYO output.
 
-The tracker uses the current tongue tip, lip positions and brightness inside the mouth to recover brief drops without looking ahead. Recovery lasts at most 230 ms after the last detection and resets when the mouth closes or the tracker loses the face.
+**Shared gaze + 4 OpenXR tongue directions** reverses only the horizontal tongue signals after applying your mirror setting. Keep the assignments in the table above. If you previously swapped the two tongue directions by hand, restore the assignments shown above.
 
 **Other VRM apps** can use Perfect Sync, ARKit or standard VRM names. The head sends rotation with position set to zero. If the neck shrinks, disable bone position updates on the receiver. [VMC and legacy mappings](使い方.txt)
 
 ## Tune expressions and compare with iPhone
+
+In Hybrid, enable **Expression settings → Refine eyes, brows, cheeks and mouth** to improve tongue lift and cheek movement.
+
+- The existing tongue extension correction uses the tip, lips and brightness inside the mouth for up to 230 ms. A bundled CPU model (about 40 KB) looks at the mouth area to recover small curls and sweeps along the lip. Clear lifts reduce conflicting downward motion. When the tongue remains visible along the upper lip, Hybrid also uses extension detected in the past 460 ms to support `GNMXRTongueUp`. Losing the face clears this history.
+- For cheeks, calibrate **Neutral** with your lips gently closed and map `MTCheekPuffLeft` and `MTCheekPuffRight` in VTube Studio. Hybrid checks the outline and cheek movement as pressure shifts from side to side. It combines changes in mouth width, lip corners and facial outline to avoid inflating both cheeks when you frown or release a puff. A separate **Cheeks** calibration takes priority.
 
 Under **Expression settings**, the 52 ARKit-compatible channels can be extended with 22 distinct channels from 68 OpenXR measurements and up to 65 of the 83 GNM-specific channels. Extra output is off by default. VTS supports up to 100 custom inputs in direct mode and 97 in combined mode. [Ranges and output destinations](parameters.html)
 
@@ -125,8 +130,8 @@ On Windows 11 with a Ryzen 9 9900X, GeForce RTX 4070 and integrated AMD Radeon, 
 
 | GPU selection | Tracked frames | Actual rate | Median latency | 95th percentile |
 | --- | ---: | ---: | ---: | ---: |
-| Automatic, high performance preferred | 1,800 / 1,800 | 60.00 fps | 10.87 ms | 12.39 ms |
-| Integrated Radeon selected explicitly | 400 / 1,800 | 13.36 fps | 83.22 ms | 91.22 ms |
+| Automatic, high performance preferred | 1,800 / 1,800 | 60.00 fps | 10.11 ms | 14.20 ms |
+| Integrated Radeon selected explicitly | 399 / 1,800 | 13.29 fps | 83.87 ms | 91.64 ms |
 
 Latency covers frame acquisition through the tracking result. Camera exposure and avatar rendering are excluded. Even after setup succeeds, performance depends on your GPU and other apps. A warning appears below the preview if tracking stays below 75% of the lower of the actual input rate and the tracking cap for three seconds.
 

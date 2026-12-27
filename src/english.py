@@ -12,8 +12,8 @@ ENGLISH = {
     "、": ", ",
     # Tracking and output
     "MP学習＋唇の接触補正": "MP and lip contact correction",
-    "正面登録後は唇3か所の間隔から閉じ残りも補正します。追跡中にMediaPipeは動作しません。": (
-        "After neutral calibration, checks three lip gaps for contact. MediaPipe is not run during tracking."
+    "正面登録後は唇3か所の間隔から閉じ残りも補正します。\n目は実測で閉じたときだけ閉眼値を補います。追跡中にMediaPipeは動作しません。": (
+        "After neutral calibration, checks three lip gaps for contact.\nStrengthens blinks only when the measured eyelids close. MediaPipe is not run during tracking."
     ),
     "映像取得から表情の計算までの時間です。補間出力の待ち時間は含みません。": (
         "Time from frame capture to expression estimates. Excludes the wait for interpolated output."
