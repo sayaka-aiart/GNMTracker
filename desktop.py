@@ -90,7 +90,12 @@ def check(ui):
                 assert f.motion.cheek_sample.shape == (2, 10) and f.motion.cheeks.shape == (2,)
                 assert f.motion.xr.shape == (22,) and f.expression.shape == (383,)
                 assert f.motion.geometry_sample.raw.shape == (83,)
+            backend = t.glr.backend
+            provider = backend.session.get_providers()[0]
+            if provider != "DmlExecutionProvider":
+                raise RuntimeError(f"Expected DirectML, got {provider}")
             report["hybrid"] = dict(
+                backend=type(backend).__name__, provider=provider, gpu_selection=backend.config,
                 geometry=83, openxr=len(f.xr), openxr_separate=len(f.motion.xr),
                 landmarks=len(f.points), channels=len(f.motion.blend), residual=f.after,
                 cheeks=len(f.motion.cheeks), cpu_prior=True,
@@ -109,8 +114,9 @@ def check(ui):
             time.sleep(0.01)
         assert w.last and w.last.points is not None, w.error
         assert w.last.motion.cheeks.shape == (2,)
-        report["direct"] = importlib.import_module("tools.check_direct").check(app, w)
+        report["direct"] = importlib.import_module("tools.check_direct").check(app, w, setup=True)
         w.start.click()
+        end = time.monotonic() + 25
         while w.worker and time.monotonic() < end:
             app.processEvents()
             time.sleep(0.01)

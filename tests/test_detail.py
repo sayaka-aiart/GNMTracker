@@ -24,8 +24,7 @@ from src.paths import MODELS
 
 
 def test_layout():
-    model = "edge"
-    meta = json.loads((MODELS / "engines" / model / "metadata.json").read_text(encoding="utf8"))
+    meta = json.loads((MODELS / "v4_0/landmarks/head/edge_xxs/metadata.json").read_text(encoding="utf8"))
     ids = np.array(meta["signatures"][0]["tasks"][0]["landmarks"]["landmark_indices"])
     check_layout(ids)
     with pytest.raises(ValueError):

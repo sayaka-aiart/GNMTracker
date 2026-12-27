@@ -43,9 +43,9 @@ def test_reuse_is_validated_and_never_converts(tmp_path, setup, monkeypatch):
     checked = []
     monkeypatch.setitem(setup, "test_hybrid", lambda: checked.append(True))
     monkeypatch.setitem(setup, "prepare_models", lambda *a: pytest.fail("unexpected rebuild"))
-    setup["install_models"](tmp_path, tmp_path / "converter")
+    setup["install_models"](tmp_path)
     assert checked == [True]
-    assert len(list(tmp_path.rglob("*.engine"))) == 1
+    assert not list(tmp_path.rglob("*.engine"))
 
 
 @pytest.mark.parametrize("contents", ["", "{}", "[]", "null", "42"])
@@ -58,7 +58,7 @@ def test_invalid_completion_marker_never_skips_setup(tmp_path, contents):
 def test_only_successful_self_test_publishes_hybrid(tmp_path, setup, monkeypatch):
     events = []
 
-    def prepare(folder, converter):
+    def prepare(folder):
         write_files(folder, sets.REQUIRED)
         events.append("build")
 
@@ -71,26 +71,25 @@ def test_only_successful_self_test_publishes_hybrid(tmp_path, setup, monkeypatch
     monkeypatch.setitem(setup, "test_hybrid", check)
     monkeypatch.setitem(setup, "cleanup", lambda *args: events.append("clean"))
     with pytest.raises(RuntimeError, match="test failed"):
-        setup["install_models"](tmp_path, tmp_path / "converter")
+        setup["install_models"](tmp_path)
     assert not sets.complete(tmp_path)
-    setup["install_models"](tmp_path, tmp_path / "converter")
+    setup["install_models"](tmp_path)
     assert sets.complete(tmp_path)
     assert events == ["build", "test", "build", "test", "clean"]
     assert set(json.loads((tmp_path / ".complete").read_bytes())) == set(sets.REQUIRED)
 
 
-def test_setup_downloads_only_the_six_hybrid_assets(tmp_path, setup, monkeypatch):
+def test_setup_downloads_only_the_five_hybrid_assets(tmp_path, setup, monkeypatch):
     from tools import download, pack_head
 
     files, calls = [], []
     monkeypatch.setattr(download, "verified_model", lambda sha, url, path: files.append(path))
     monkeypatch.setattr(pack_head, "pack_head", lambda src, dst, metas: calls.append(metas))
-    for name in ["dependencies", "restore_builders"]:
-        monkeypatch.setitem(setup, name, lambda *args: None)
-    monkeypatch.setitem(setup, "build_engine", lambda *args: calls.append("engine"))
-    setup["prepare_models"](tmp_path, tmp_path / "converter")
-    assert len(files) == len(set(files)) == 6
-    assert calls == [[tmp_path / "v4_0/landmarks/head/edge_xxs"], "engine"]
+    monkeypatch.setitem(setup, "dependencies", lambda *args: pytest.fail("unexpected dependencies"))
+    setup["prepare_models"](tmp_path)
+    assert len(files) == len(set(files)) == 5
+    assert calls == [[tmp_path / "v4_0/landmarks/head/edge_xxs"]]
+    assert [f for f in files if f.suffix == ".tflite"] == [tmp_path / "mapper/model.tflite"]
     assert not any("gmr" in str(f) or "large" in str(f) for f in files)
 
 

@@ -38,6 +38,19 @@ def test_bundle_includes_license_texts(tmp_path):
         assert (tmp_path / name).read_bytes() == (package.ROOT / name).read_bytes()
 
 
+def test_directml_graph_contains_no_local_source_path():
+    model = (package.ROOT / "src/edge-fp16.onnx").read_bytes()
+    assert not re.search(rb"(?i)(?:[a-z]:[\\/]|/(?:home|Users)/)[^\x00\r\n]{0,512}model\.tflite", model)
+    assert b"converted from " not in model.lower()
+    for name in ("THIRD_PARTY.md", "THIRD_PARTY.en.md"):
+        assert hashlib.sha256(model).hexdigest() in (package.ROOT / name).read_text(encoding="utf8")
+
+
+def test_bundled_landmark_model_attribution_is_consistent():
+    for name in ("NOTICE", "THIRD_PARTY.md", "THIRD_PARTY.en.md"):
+        assert "Google GLR-Small v4.0 (ViT Edge XXS)" in (package.ROOT / name).read_text(encoding="utf8")
+
+
 def test_public_readme_links_are_in_the_package():
     files = set(package_windows.FILES)
     for name in ("README.md", "README.en.md", "docs/tracking.png"):
@@ -66,7 +79,9 @@ def test_release_names_and_launcher_version_match_the_windows_build():
 
 
 @pytest.mark.parametrize("filename", [
-    "src/model_ui.py", "tools/convert_large.py", "tools/finish_conversion.py",
+    "src/model_ui.py", "src/streaming.py", "tools/build.py", "tools/validate_engines.py",
+    "packaging/legacy.lock", "packaging/builders.lock", "packaging/converter.lock",
+    "vendor/gnm-live/gnm_live/trt_backend.py", "tools/convert_large.py", "tools/finish_conversion.py",
     "vendor/google-gnm/gnm/prediction/predictors/gmr.py",
 ])
 def test_public_release_rejects_obsolete_components(filename):
@@ -101,8 +116,8 @@ def test_bundle_ignores_unrelated_models(tmp_path, monkeypatch):
         (mapper / name).touch()
     out = tmp_path / "output"
     package.copy_tracking_files(out)
-    assert [p.relative_to(out).as_posix() for p in out.rglob("*.engine")] == ["models/engines/edge/serving_default.engine"]
-    assert not list(out.rglob("experiment.engine"))
+    assert not list(out.rglob("*.engine"))
+    assert (out / "models/mapper/model.tflite").is_file()
     assert not list(out.rglob("settings.json"))
 
 
@@ -199,7 +214,7 @@ def test_local_versions_share_and_repair_snapshots(tmp_path):
 def test_installer_only_resolves_the_pinned_models(tmp_path):
     lock = package.ROOT / "packaging/models.lock"
     entries = download.pinned_models(lock, tmp_path)
-    assert len(entries) == 6
+    assert len(entries) == 5 and "edge/model.tflite" not in entries
     for checksum, url, path in entries.values():
         assert len(checksum) == 64
         assert url.startswith(("https://huggingface.co/google/", "https://media.githubusercontent.com/media/opencv/"))
@@ -235,18 +250,17 @@ def test_model_verification_is_atomic_and_skips_valid_downloads(tmp_path, monkey
     assert target.read_bytes() == b"correct"
 
 
-def test_public_cache_requires_compatible_gpu_and_complete_models(tmp_path):
+def test_public_cache_depends_on_pins_and_complete_models(tmp_path):
     setup = runpy.run_path(str(package.ROOT / "packaging/setup_runtime.py"))
     lock = tmp_path / "models.lock"
     lock.write_bytes(b"first\r\n")
     key = setup["model_key"]
-    version = key(b"test GPU", "runtime-a", [lock])
+    version = key("runtime-a", lock)
     lock.write_bytes(b"first\n")
-    assert version == key(b"test GPU", "runtime-a", [lock])
-    assert version != key(b"other GPU", "runtime-a", [lock])
-    assert version != key(b"test GPU", "runtime-b", [lock])
+    assert version == key("runtime-a", lock)
+    assert version != key("runtime-b", lock)
     lock.write_bytes(b"updated")
-    assert version != key(b"test GPU", "runtime-a", [lock])
+    assert version != key("runtime-a", lock)
     from src.model_sets import REQUIRED
     for name in REQUIRED:
         path = tmp_path / name
@@ -261,42 +275,30 @@ def test_public_cache_requires_compatible_gpu_and_complete_models(tmp_path):
     assert not setup["complete"](tmp_path)
 
 
-def test_converter_is_separate_from_the_tracking_runtime():
-    folder = package.ROOT / "packaging"
-    setup = runpy.run_path(str(folder / "setup_runtime.py"))
-    entries = list(setup["pins"](folder / "converter.lock"))
-    runtime = (folder / "runtime.txt").read_text().splitlines()
-    locked = (package.ROOT / "requirements-lock.txt").read_text().splitlines()
-    for _, url in entries:
-        filename = url.split("/")[-1].lower()
-        req = next(v for v in locked if filename.startswith(v.replace("-", "_").replace("==", "-") + "-"))
-        assert req not in runtime
-    assert any("/tensorflow-" in url for _, url in entries)
+def test_public_dependencies_are_directml_only():
+    for name in ("packaging/runtime.txt", "requirements-lock.txt"):
+        packages = (package.ROOT / name).read_text(encoding="ascii").splitlines()
+        names = {req.split("==")[0] for req in packages}
+        assert "onnxruntime-directml" in names
+        assert not any(p.startswith(("nvidia-", "tensorrt", "tensorflow", "tf2onnx", "polygraphy")) for p in names)
+        assert not names.intersection({"onnxruntime", "onnxruntime-gpu"})
 
 
-def test_setup_extracts_and_removes_long_converter_paths(tmp_path, monkeypatch):
+def test_setup_extracts_long_wheel_paths(tmp_path):
     setup = runpy.run_path(str(package.ROOT / "packaging/setup_runtime.py"))
     io_path = setup["file_io_path"]
     runtime = tmp_path / "shared/runtime/test"
-    converter = runtime / "converter"
-    models = tmp_path / "shared/models/test"
-    header = "tensorflow/include/" + "external/very_long_directory/" * 10 + "header.h"
-    wheel = tmp_path / "converter.whl"
+    header = "example/include/" + "external/very_long_directory/" * 10 + "header.h"
+    wheel = tmp_path / "example.whl"
     with ZipFile(wheel, "w") as archive:
         archive.writestr(header, b"header")
         archive.writestr("tool.data/platlib/" + header + ".txt", b"platlib")
-    target = converter / "packages"
+    target = runtime / "packages"
     assert len(str(target / header)) > 260
     setup["install"](wheel, target)
     assert (io_path(target) / header).read_bytes() == b"header"
     assert (io_path(target) / (header + ".txt")).read_bytes() == b"platlib"
     assert io_path(io_path(target)) == io_path(target)
-    (runtime / "keep").touch()
-    cleanup = setup["cleanup"]
-    monkeypatch.setitem(cleanup.__globals__, "RUNTIME", runtime)
-    cleanup(models, converter)
-    assert not converter.exists()
-    assert (runtime / "keep").is_file()
 
 
 @pytest.mark.skipif(os.name != "nt", reason="Windows extended path syntax")
@@ -339,35 +341,3 @@ class Probe {
         *(str(package.ROOT / source) for source in package_windows.SETUP_SOURCES),
     ], cwd=tmp_path, check=True)
     subprocess.run([str(tmp_path / "Probe.exe")], cwd=tmp_path, check=True)
-
-
-def test_builder_cleanup_and_rebuild_do_not_touch_runtime_or_user_files(tmp_path, monkeypatch):
-    setup = runpy.run_path(str(package.ROOT / "packaging/setup_runtime.py"))
-    lock = tmp_path / "test.lock"
-    files = tmp_path / "packages/tensorrt_libs"
-    files.mkdir(parents=True)
-    expected = files / "nvinfer_builder_resource_sm89_10.dll"
-    modified = files / "nvinfer_builder_resource_ptx_10.dll"
-    inference = files / "nvinfer_10.dll"
-    expected.write_bytes(b"original")
-    modified.write_bytes(b"custom")
-    inference.write_bytes(b"keep")
-    lock.write_text("".join(f"{setup['digest'](expected)} {p.name}\n" for p in (expected, modified)))
-    setup["remove_builders"](tmp_path, lock)
-    assert not expected.exists() and modified.exists() and inference.exists()
-    wheel = tmp_path / "pinned.whl"
-    with ZipFile(wheel, "w") as archive:
-        for path in (expected, modified, inference):
-            archive.writestr("tensorrt_libs/" + path.name, b"original")
-    restore = setup["restore_builders"]
-    monkeypatch.setitem(restore.__globals__, "RUNTIME", tmp_path)
-    monkeypatch.setitem(restore.__globals__, "BUILDER_LOCK", lock)
-    monkeypatch.setitem(restore.__globals__, "fetch", lambda *_: wheel)
-    restore()
-    assert expected.read_bytes() == b"original"
-    assert modified.read_bytes() == b"custom" and inference.read_bytes() == b"keep"
-    assert not wheel.exists()
-    restore()  # All present, no second download.
-    lock.write_text("a" * 64 + " ../nvinfer_10.dll")
-    with pytest.raises(ValueError, match="builder filename"):
-        setup["remove_builders"](tmp_path, lock)

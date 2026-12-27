@@ -40,6 +40,7 @@ comparison.json
 *.npz
 !/src/bundled_mapper.npz
 !/src/hybrid_v4.npz
+!/src/edge-fp16.onnx
 *.moc3
 *.vtube.json
 *.model3.json

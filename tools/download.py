@@ -24,7 +24,10 @@ def pinned_models(lock, root):
         prefix = f"https://huggingface.co/google/{repo}/resolve/main/v4_0/"
         if name:
             prefix += f"tflite/{name}/"
-        for filename in ("metadata.json", "model.tflite") if name else ("gnm_head.npz",):
+        files = ("metadata.json", "model.tflite") if name else ("gnm_head.npz",)
+        if key == "edge":
+            files = ("metadata.json",)  # The FP16 network is bundled in src/.
+        for filename in files:
             allowed[key + "/" + filename] = (prefix + filename, root / local / filename)
     result = {}
     for line in lock.read_text(encoding="ascii").splitlines():

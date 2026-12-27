@@ -2,11 +2,9 @@
 
 import json
 
-ENGINE = "engines/edge/serving_default.engine"
 REQUIRED = (
     "head/tracking_head.npz", "mapper/model.tflite", "mapper/metadata.json",
     "yunet.onnx", "v4_0/landmarks/head/edge_xxs/metadata.json",
-    "engines/edge/metadata.json", ENGINE,
 )
 
 

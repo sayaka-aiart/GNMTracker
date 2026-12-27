@@ -1,11 +1,9 @@
 """Installer input validation and native-model path regressions."""
-import importlib.util
 import os
 import re
 import shutil
 import subprocess
 from pathlib import Path
-from types import SimpleNamespace
 from zipfile import ZipFile
 
 import pytest
@@ -14,11 +12,13 @@ from src import bundled_mapper
 from tools import build_installer, package_windows
 
 
-def archive(tmp_path, extra=(), mapper=None, hybrid=None):
+def archive(tmp_path, extra=(), mapper=None, hybrid=None, edge=None):
     path = tmp_path / "source.zip"
     with ZipFile(path, "w") as z:
         for name in (*package_windows.FILES, *extra):
             data = name
+            if name == bundled_mapper.EDGE_FILE:
+                data = bundled_mapper.EDGE_PATH.read_bytes() if edge is None else edge
             if name == bundled_mapper.HYBRID_FILE:
                 data = bundled_mapper.HYBRID_PATH.read_bytes() if hybrid is None else hybrid
             if name == bundled_mapper.FILE:
@@ -94,8 +94,8 @@ class CheckSetup {
                                        : new[] {"利用条件を読む", "セットアップ開始", "キャンセル"};
                 if (!labels.SequenceEqual(expected) || Launcher.English != english)
                     throw new Exception("Untranslated setup action");
-                foreach (var stage in new[] {"VCRUNTIME", "PYTHON", "PKG [2/41] example.whl",
-                    "TRANSFER 54", "MODEL [2/10] head", "CONVERTER [1/3] test", "GPU 1",
+                foreach (var stage in new[] {"VCRUNTIME", "PYTHON", "PKG [2/39] example.whl",
+                    "TRANSFER 54", "MODEL [2/5] head",
                     "REUSE models", "TEST", "DONE"}) {
                     string status = FirstRun.Stage(stage);
                     if (String.IsNullOrEmpty(status) || status.Any(c => c > 127) == english)
@@ -149,30 +149,9 @@ def test_installer_checksum_required(tmp_path):
         build_installer.extract(path, tmp_path / "target")
 
 
-def test_onnx_builder_passes_relative_path(tmp_path, monkeypatch):
-    root = tmp_path / "日本語のユーザー GNM"
-    monkeypatch.syspath_prepend(str(build_installer.ROOT / "tools"))
-    spec = importlib.util.spec_from_file_location("installer_build", build_installer.ROOT / "tools/build.py")
-    build = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(build)
-    monkeypatch.setattr(build, "PROJECT", root)
-    monkeypatch.setattr(build, "ROOT", root / "models")
-    monkeypatch.setattr(build, "WORK", root / "models/conversion")
-    build.WORK.mkdir(parents=True)
-    (build.WORK / "edge-fp16.onnx").touch()
-    src = build.ROOT / build.SPECS["edge"][-1]
-    src.mkdir(parents=True)
-    (src / "metadata.json").write_text("{}")
-
-    def fake_run(tool, model, output, *args):
-        assert tool == "build_engine"
-        assert not model.is_absolute() and str(model).isascii()
-        assert (root / model).exists()
-        output.write_bytes(b"engine")
-
-    monkeypatch.setattr(build, "run", fake_run)
-    build.compile_model(False)
-    assert (build.ROOT / "engines/edge/serving_default.engine").read_bytes() == b"engine"
+def test_installer_rejects_modified_directml_graph(tmp_path):
+    with pytest.raises(ValueError, match="Edge model checksum"):
+        build_installer.extract(archive(tmp_path, edge=b"corrupt model"), tmp_path / "out")
 
 
 def test_tracker_uses_models_from_japanese_folder(tmp_path, monkeypatch):

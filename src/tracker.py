@@ -25,7 +25,7 @@ from .hybrid import MotionEstimator
 from .fit import HOLD_SECONDS, LandmarkFit
 from .head import head_path
 from .outputs import Motion, Retarget
-from .streaming import ReplayBackend
+from .directml import DirectMLBackend
 from .tongue import Tongue
 
 
@@ -121,7 +121,8 @@ class Tracker:
         self.intrinsics_key = None
         self.roi_pts = None
         self.glr = landmarks.LandmarkModel.from_custom_dir(
-            MODELS / "engines" / "edge", backend_cls=ReplayBackend, signature="serving_default"
+            MODELS / "v4_0/landmarks/head/edge_xxs", backend_cls=DirectMLBackend,
+            signature="serving_default",
         )
         try:
             self.landmark_ids = np.array(self.glr.decoder.metadata.landmark_indices, dtype=np.int32)

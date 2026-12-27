@@ -11,11 +11,11 @@ using System.Windows.Forms;
 
 [assembly: AssemblyTitle("GNM Tracker")]
 [assembly: AssemblyProduct("GNM Tracker")]
-[assembly: AssemblyVersion("0.53.0.0")]
+[assembly: AssemblyVersion("0.54.1.0")]
 
 internal static class Launcher
 {
-    internal const string Title = "GNM Tracker 0.53.0";
+    internal const string Title = "GNM Tracker 0.54.1";
     const string PythonUrl = "https://www.python.org/ftp/python/3.12.10/python-3.12.10-embed-amd64.zip";
     const string PythonHash = "4ACBED6DD1C744B0376E3B1CF57CE906F9DC9E95E68824584C8099A63025A3C3";
 
@@ -123,7 +123,7 @@ internal static class Launcher
     }
 
     // Only the pinned Microsoft installer may request elevation. Run it after
-    // the user accepts setup, before downloading the large conversion wheels.
+    // the user accepts setup, before downloading runtime packages.
     internal static bool PrepareVisualCpp()
     {
         string system = Environment.SystemDirectory;

@@ -34,16 +34,9 @@ LEGACY_CONFIG = CONFIG.with_name("MimicTrack")
 
 
 def modules():
-    for path in (GOOGLE, ROOT / "vendor/gnm-live"):
-        if str(path) not in sys.path:
-            sys.path.insert(0, str(path))
+    if str(GOOGLE) not in sys.path:
+        sys.path.insert(0, str(GOOGLE))
     # Don't compete with GPU inference by spawning a BLAS pool for 94x94 matrices.
     os.environ["OPENBLAS_NUM_THREADS"] = "1"
     os.environ["OMP_NUM_THREADS"] = "1"
     os.environ["TF_CPP_MIN_LOG_LEVEL"] = "2"
-    for entry in tuple(sys.path):
-        cuda = Path(entry) / "nvidia/cu13/bin/x86_64"
-        if (cuda / "cudart64_13.dll").is_file():
-            # Polygraphy searches CUDA_PATH before PATH. Set only in this process.
-            os.environ["CUDA_PATH"] = str(cuda)
-            break

@@ -50,8 +50,8 @@ SelectLanguageTitle=Setup language / セットアップ言語
 SelectLanguageLabel=Choose a language.%n言語を選択してください。
 japanese.WelcomeLabel1=GNM Tracker {#Version} をセットアップ
 english.WelcomeLabel1=Set up GNM Tracker {#Version}
-japanese.WelcomeLabel2=Webカメラで表情・視線・頭の動きを追跡し、VTube Studio などに送るアプリです。%n%n初回は Hybrid 専用のモデル（約 90 MB）に加えて、数 GB のライブラリと変換ツールを取得します。%n%nシステムドライブの空き容量は 20 GB 以上を推奨します。モデル変換には時間がかかります。
-english.WelcomeLabel2=Track facial expressions, gaze and head movement with a webcam and send the results to apps such as VTube Studio.%n%nHybrid setup downloads about 90 MB of models plus several GB of libraries and conversion tools.%n%n We recommend 20 GB of free space on your system drive. Building the engine may take several minutes.
+japanese.WelcomeLabel2=Webカメラで表情・視線・頭の動きを追跡し、VTube Studio などに送るアプリです。%n%n初回は Hybrid（DirectML）を準備します。空き容量は 2 GB 以上を推奨します。
+english.WelcomeLabel2=Track facial expressions, gaze and head movement with a webcam for VTube Studio and other apps.%n%nSetup prepares Hybrid (DirectML). Allow 2 GB of free space.
 japanese.LicenseLabel3=利用条件と、外部ソフトウェアのダウンロードについてご確認ください。
 english.LicenseLabel3=Please review the terms and the software that setup will download.
 japanese.FinishedLabel=GNM Tracker の準備ができました。「デモ 1」を選ぶとカメラを使わずに試せます。
@@ -68,24 +68,20 @@ japanese.Parameters=パラメーター一覧
 english.Parameters=Parameter list (Japanese)
 japanese.StartApp=GNM Tracker を起動する
 english.StartApp=Launch GNM Tracker
-japanese.GpuName=使用する GPU
-english.GpuName=Tracking GPU
-japanese.GpuReady=TensorRT 用の基本条件を満たしています。
-english.GpuReady=This GPU meets the basic requirements for TensorRT.
-japanese.TestInfo=最後に合成動画でHybridをテストします。
-english.TestInfo=Setup will test Hybrid using synthetic video.
+japanese.GpuName=グラフィックス環境
+english.GpuName=Graphics components
+japanese.GpuReady=Windows の必要なコンポーネントを確認しました。
+english.GpuReady=The required Windows components are present.
+japanese.TestInfo=最後に高性能GPUを優先して選択し、合成動画で Hybrid（DirectML）をテストします。
+english.TestInfo=Setup will request a high-performance GPU and test Hybrid (DirectML) using synthetic video.
 japanese.NoCamera=カメラや外部への送信は開始しません。
 english.NoCamera=Your camera and external tracking output will stay off.
-japanese.GpuOld=Compute Capability 7.5 以上の NVIDIA GPU が必要です。
-english.GpuOld=An NVIDIA GPU with compute capability 7.5 or higher is required.
-japanese.DriverOld=CUDA 13 に対応した NVIDIA ドライバーに更新してください。
-english.DriverOld=Update your NVIDIA driver to a version that supports CUDA 13.
-japanese.GpuMissing=使用できる NVIDIA GPU を確認できません。GPU とドライバーを確認してください。
-english.GpuMissing=No compatible NVIDIA GPU was found. Check your GPU and driver.
-japanese.GpuCheck=GPU の確認
-english.GpuCheck=GPU check
-japanese.GpuInfo=顔の追跡に使用する GPU とドライバーを確認します。
-english.GpuInfo=Check the GPU and driver used for face tracking.
+japanese.GpuMissing=DirectX 12 と DXCore が必要です。
+english.GpuMissing=DirectX 12 and DXCore are required.
+japanese.GpuCheck=DirectX の確認
+english.GpuCheck=DirectX check
+japanese.GpuInfo=Windows のグラフィックス機能を確認します。
+english.GpuInfo=Check the Windows graphics components.
 japanese.CheckingGpu=確認中…
 english.CheckingGpu=Checking…
 japanese.PreparingApp=GNM Tracker を準備しています
@@ -102,18 +98,14 @@ japanese.PythonStage=Python の取得と検証
 english.PythonStage=Downloading and verifying Python
 japanese.ModelStage=モデルの取得と検証
 english.ModelStage=Downloading and verifying models
-japanese.ConverterStage=初回変換用ライブラリの準備
-english.ConverterStage=Preparing model conversion tools
 japanese.ReuseStage=共有データを再利用します
 english.ReuseStage=Reusing existing files
-japanese.ReuseInfo=モデルと GPU 用エンジンを確認しました
-english.ReuseInfo=Compatible models and GPU engine found
-japanese.EdgeModel=Hybrid  /  Edge
-english.EdgeModel=Hybrid  /  Edge
+japanese.ReuseInfo=モデルを確認しました
+english.ReuseInfo=Compatible models found
 japanese.TestStage=動作確認
 english.TestStage=Testing GNM Tracker
-japanese.TestingModes=合成動画でHybridを確認しています
-english.TestingModes=Testing Hybrid with synthetic video
+japanese.TestingModes=合成動画で Hybrid（DirectML）を確認しています
+english.TestingModes=Testing Hybrid (DirectML) with synthetic video
 japanese.ReadyStage=準備が完了しました
 english.ReadyStage=Setup complete
 japanese.CheckVc=Microsoft Visual C++ x64 の確認
@@ -126,8 +118,6 @@ japanese.LibraryStage=ライブラリの取得と検証
 english.LibraryStage=Checking and installing libraries
 japanese.TransferStage=ダウンロード中
 english.TransferStage=Downloading
-japanese.EngineStage=GPU 用エンジンの作成
-english.EngineStage=Building the GPU engine
 japanese.LogPath=ログ
 english.LogPath=Log
 japanese.Elapsed=%1 分 %2 秒
@@ -145,10 +135,6 @@ Source: "{#Stage}\SetupBridge.exe"; Flags: dontcopy
 Source: "{#Stage}\payload\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [InstallDelete]
-; Retired app files only. Leave user settings, recordings and shared caches intact.
-Type: files; Name: "{app}\src\model_ui.py"
-Type: files; Name: "{app}\tools\convert_large.py"
-Type: files; Name: "{app}\tools\finish_conversion.py"
 ; On a language change, retire only shortcuts that still point at this installation.
 Type: files; Name: "{group}\使い方.lnk"; Languages: english; Check: IsGuideLink('使い方', '使い方.txt')
 Type: files; Name: "{group}\パラメーター一覧.lnk"; Languages: english; Check: IsGuideLink('パラメーター一覧', 'parameters.html')
@@ -179,7 +165,7 @@ Type: filesandordirs; Name: "{app}\packaging\__pycache__"
 var
   Hardware: TOutputMsgWizardPage;
   Progress: TOutputProgressWizardPage;
-  GPU, Failure, Detail, Heading: String;
+  Failure, Detail, Heading: String;
   Compatible, Ready, CheckedGPU: Boolean;
   Step, Seconds: Integer;
 
@@ -216,11 +202,6 @@ begin
   end;
 end;
 
-procedure GPUOutput(const S: String; const Error, FirstLine: Boolean);
-begin
-  if Pos('  /  SM ', S) > 0 then GPU := S;
-end;
-
 procedure ProbeGPU;
 var
   Code: Integer;
@@ -228,23 +209,17 @@ begin
   if CheckedGPU then Exit;
   CheckedGPU := True;
   ExtractTemporaryFile('SetupBridge.exe');
-  GPU := '';
-  Compatible := ExecAndLogOutput(Bridge, '--probe', ExpandConstant('{tmp}'),
-     SW_HIDE, ewWaitUntilTerminated, Code, @GPUOutput) and (Code = 0) and (GPU <> '');
-  Log('GNM GPU: ' + GPU + ' / probe=' + IntToStr(Code));
+  Compatible := Exec(Bridge, '--probe', ExpandConstant('{tmp}'),
+     SW_HIDE, ewWaitUntilTerminated, Code) and (Code = 0);
+  Log('GNM DirectX probe=' + IntToStr(Code));
   if Compatible then
-    Hardware.MsgLabel.Caption := CustomMessage('GpuName') + #13#10#13#10 + GPU + #13#10#13#10 +
+    Hardware.MsgLabel.Caption := CustomMessage('GpuName') + #13#10#13#10 + 'DirectX 12 / DXCore / DirectML' + #13#10#13#10 +
       CustomMessage('GpuReady') + #13#10 +
       CustomMessage('TestInfo') + #13#10#13#10 +
       CustomMessage('NoCamera')
   else begin
-    case Code of
-      3: Failure := CustomMessage('GpuOld');
-      4: Failure := CustomMessage('DriverOld');
-    else
-      Failure := CustomMessage('GpuMissing');
-    end;
-    Hardware.MsgLabel.Caption := GPU + #13#10#13#10 + Failure;
+    Failure := CustomMessage('GpuMissing');
+    Hardware.MsgLabel.Caption := Failure;
   end;
   { The placeholder is one line. Reserve space for the full result after probing. }
   Hardware.MsgLabel.AutoSize := False;
@@ -336,7 +311,7 @@ begin
     N := StrToIntDef(Copy(S, 6, Pos('/', S) - 6), 0);
     Divisor := StrToIntDef(Copy(S, Pos('/', S) + 1, Pos(']', S) - Pos('/', S) - 1), 0);
     if Divisor < 1 then Exit;
-    Step := 3 + 21 * (N - 1) div Divisor;
+    Step := 3 + 54 * (N - 1) div Divisor;
     Heading := CustomMessage('LibraryStage') + '  ' + IntToStr(N) + ' / ' + IntToStr(Divisor);
     Detail := Copy(S, Pos(']', S) + 2, 64);
     Log('GNM: ' + S);
@@ -344,25 +319,16 @@ begin
     N := StrToIntDef(Copy(S, 8, Pos('/', S) - 8), 1);
     Divisor := StrToIntDef(Copy(S, Pos('/', S) + 1, Pos(']', S) - Pos('/', S) - 1), 0);
     if Divisor < 1 then Exit;
-    Step := 24 + 16 * (N - 1) div Divisor;
+    Step := 57 + 37 * (N - 1) div Divisor;
     Heading := CustomMessage('ModelStage');
     Detail := Copy(S, 7, 90);
     Log('GNM: ' + S);
-  end else if Pos('CONVERTER [', S) = 1 then begin
-    Step := 40;
-    Heading := CustomMessage('ConverterStage');
-    Detail := Copy(S, 11, 72);
   end else if Pos('REUSE ', S) = 1 then begin
     Step := 94;
     Heading := CustomMessage('ReuseStage');
     Detail := CustomMessage('ReuseInfo');
   end else if Pos('TRANSFER ', S) = 1 then begin
     Detail := CustomMessage('TransferStage') + '  ' + Copy(S, 10, 3) + '%';
-  end else if Pos('GPU ', S) = 1 then begin
-    Step := 60;
-    Heading := CustomMessage('EngineStage');
-    Detail := CustomMessage('EdgeModel');
-    Log('GNM: ' + S);
   end else if S = 'TEST' then begin
     Step := 96;
     Heading := CustomMessage('TestStage');

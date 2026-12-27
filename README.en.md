@@ -4,49 +4,49 @@
 
 > **GNM Tracker is in beta and under active development.** Features and controls may change in future updates.
 
-## Download for Windows (0.53.0 Beta)
+## Download for Windows (0.54.1 Beta)
 
-**[⬇ Installer (recommended)](https://github.com/sayaka-aiart/GNMTracker/releases/download/v0.53.0/GNMTracker-0.53.0-Setup-x64.exe)** · **[⬇ ZIP archive](https://github.com/sayaka-aiart/GNMTracker/releases/download/v0.53.0/GNMTracker-0.53.0-Windows-x64.zip)**
+**[⬇ Installer (recommended)](https://github.com/sayaka-aiart/GNMTracker/releases/download/v0.54.1/GNMTracker-0.54.1-Setup-x64.exe)** · **[⬇ ZIP archive](https://github.com/sayaka-aiart/GNMTracker/releases/download/v0.54.1/GNMTracker-0.54.1-Windows-x64.zip)**
 
-Requires Windows 11 x64 and an NVIDIA GPU. An internet connection is required for initial setup. [Release notes and SHA-256 checksums](https://github.com/sayaka-aiart/GNMTracker/releases/tag/v0.53.0)
+Requires Windows 11 x64 and a DirectX 12 GPU. An internet connection is required for initial setup. [Release notes and SHA-256 checksums](https://github.com/sayaka-aiart/GNMTracker/releases/tag/v0.54.1)
 
 ---
 
 GNM Tracker follows one face in a webcam feed or video and sends expressions, gaze and head rotation to VTube Studio and VRM apps. It runs Google GNM on your PC to estimate 729 facial landmarks and 3D shape. An ordinary webcam is enough.
 
-## Using Hybrid in 0.53.0 Beta
+## Using Hybrid in 0.54.1 Beta
 
-The installer and ZIP use the same **Hybrid** tracker. Your NVIDIA GPU detects 729 facial landmarks. The CPU estimates 383 expression coefficients, head pose, gaze and cheek movement. Setup prepares everything needed for tracking, with no model selection or extra model downloads.
+Both Windows packages use **Hybrid**. DirectML FP16 detects 729 facial landmarks on the GPU. The CPU estimates 383 expression coefficients, head pose, gaze and cheek motion. Setup requires no model selection or GPU engine build.
 
 A new profile uses the **bundled mapper** with MediaPipe-trained corrections and lip contact detection. With your webcam running, face forward, gently close your lips, click **Neutral** and hold still for about 1.2 seconds. Register once for Hybrid even after an upgrade. This enables lip contact correction. [Mapper settings and data layout (Japanese)](docs/direct-mapper.md)
 
 Choose the initial language during setup. Use **English** or **日本語** at the top right to switch at any time.
 
-![GNM Tracker 0.53.0 tracking facial landmarks with Hybrid. Expression and gaze meters are on the right and output controls are below.](docs/tracking.png)
+![GNM Tracker 0.54.1 tracking facial landmarks with Hybrid. Expression and gaze meters are on the right and output controls are below.](docs/tracking.png)
 
 *Demo 1 by Google LLC (GNM Team) runs at 10 fps. Video is hidden and external output is off.*
 
 ## Install on Windows
 
-Use Windows 11 x64, an NVIDIA GPU with compute capability 7.5 or higher and a driver that supports CUDA 13. The test machine used a GeForce RTX 4070.
+Use Windows 11 x64 with a DirectX 12 GPU. Allow 2 GB of free space and an internet connection for setup. We tested a GeForce RTX 4070 and an integrated AMD Radeon. Compatibility and performance on discrete AMD and Intel GPUs remain unverified.
 
-Download one of the following files from **Releases → v0.53.0 → Assets** on GitHub. The installer is recommended for first-time users. `Source code (zip)` contains the source files for developers.
+Download one of the following files from **Releases → v0.54.1 → Assets** on GitHub. The installer is recommended for first-time users. `Source code (zip)` contains the source files for developers.
 
 | Package | How to install |
 | --- | --- |
-| `GNMTracker-0.53.0-Setup-x64.exe` | Choose **English**, review the GPU check and terms, then install in a dedicated folder. Launch from the Start menu. |
-| `GNMTracker-0.53.0-Windows-x64.zip` | Extract everything into a new writable folder. Open `GNMTracker.exe`, choose **English**, read the notices under **View terms** and click **Start setup**. |
+| `GNMTracker-0.54.1-Setup-x64.exe` | Choose **English**, review the DirectX check and terms, then install in a dedicated folder. Launch from the Start menu. |
+| `GNMTracker-0.54.1-Windows-x64.zip` | Extract everything into a new writable folder. Open `GNMTracker.exe`, choose **English**, read the notices under **View terms** and click **Start setup**. |
 
 The binaries are unsigned. In the download folder, run the PowerShell command for your file. Compare the hash with the first 64 characters in the matching `.sha256` file.
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\GNMTracker-0.53.0-Setup-x64.exe
-Get-FileHash -Algorithm SHA256 .\GNMTracker-0.53.0-Windows-x64.zip
+Get-FileHash -Algorithm SHA256 .\GNMTracker-0.54.1-Setup-x64.exe
+Get-FileHash -Algorithm SHA256 .\GNMTracker-0.54.1-Windows-x64.zip
 ```
 
-Both editions download the required models and libraries, verify SHA-256 hashes and build a landmark engine for your GPU. If Visual C++ x64 is missing, setup downloads it from Microsoft and requests administrator approval. Allow several minutes or more for conversion and preferably 20 GB of free space on the system drive.
+First setup verifies the bundled ONNX model and downloaded files against SHA-256 hashes and tests tracking on synthetic video. If Visual C++ x64 is missing, setup downloads it from Microsoft and requests administrator approval.
 
-Compatible versions reuse `%LOCALAPPDATA%\GNMTracker\shared`. Uninstalling leaves the shared files and user settings in place. [Downloads, terms and resuming setup](RUNTIME.en.md)
+**[Upgrading from 0.53 or earlier](docs/releases/v0.54.1.md#english)** changes the cache IDs. Setup downloads a new runtime and model files. Old files remain in `%LOCALAPPDATA%\GNMTracker\shared` and may take up roughly 2 GB depending on your installation. [File locations and terms](RUNTIME.en.md)
 
 ## Try a demo first
 
@@ -119,27 +119,22 @@ Each row of `mapper_training.npz` pairs 729 webcam landmarks, 383 expression coe
 
 ## Hybrid measurements
 
-### Tracking speed and GPU memory
+### Tracking rate and latency
 
-We tested the 0.53.0 tracking pipeline on Windows 11 with a Ryzen 9 9900X and a GeForce RTX 4070. The 1280×720 test video played synthetic GNM demos 2, 3 and 1 in order, each looped back and forth for 12 seconds at 60 fps. We registered a neutral pose with the bundled mapper and corrections enabled. Each run covers 30 seconds after a three-second warm-up. UI rendering, external output and interpolation were off.
+On Windows 11 with a Ryzen 9 9900X, GeForce RTX 4070 and integrated AMD Radeon, we replayed the same 720p 60 fps video. GNM synthetic demos 2, 3 and 1 each looped back and forth for 12 seconds. We registered a neutral pose with the bundled Mapper and ran each configuration once for 30 seconds after a three-second warm-up. Interpolation, external output and preview rendering were off.
 
-| Tracking limit | Runs | Tracked frames | Tracking rate | Median latency | 95th percentile latency | Peak dedicated GPU memory |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| 60 fps | 3 | 5,399 / 5,400 | 59.97–60.00 fps | 7.65–8.37 ms | 9.60–10.37 ms | 223 MiB |
-| 30 fps | 1 | 900 / 900 | 30.00 fps | 18.57 ms | 25.38 ms | 223 MiB |
-| 20 fps | 1 | 600 / 600 | 20.01 fps | 17.09 ms | 25.73 ms | 223 MiB |
+| GPU selection | Tracked frames | Actual rate | Median latency | 95th percentile |
+| --- | ---: | ---: | ---: | ---: |
+| Automatic, high performance preferred | 1,800 / 1,800 | 60.00 fps | 10.87 ms | 12.39 ms |
+| Integrated Radeon selected explicitly | 400 / 1,800 | 13.36 fps | 83.22 ms | 91.22 ms |
 
-Latency runs from the input frame timestamp to the tracking result, including time waiting for frame selection. The ranges at 60 fps cover the three runs. Windows dedicated GPU memory counters were sampled for the tracking process about every 250 ms. These figures exclude camera exposure, avatar rendering, streaming software and setup.
+Latency covers frame acquisition through the tracking result. Camera exposure and avatar rendering are excluded. Even after setup succeeds, performance depends on your GPU and other apps. A warning appears below the preview if tracking stays below 75% of the lower of the actual input rate and the tracking cap for three seconds.
 
-### Lip contact
+### Expression correction checks
 
-We manually labeled every tenth frame from four 24 fps clips of 241 frames each. Of the 100 samples, three were ambiguous and excluded. After neutral calibration, we treated a VTube Studio direct `MouthOpen` value of 0.022 or less as closed. This agreed with **80 of 81 closed frames and all 16 open frames**.
+We compared DirectML with the earlier TensorRT Hybrid tracker on seven held-out clips at 24 fps. Across 1,478 frames tracked by both, the mean distance over 729 landmarks was 0.48 px and the mean absolute difference over 52 expression channels was 0.26 points on a 100-point scale. Both missed the same 209 frames.
 
-These clips were also used to tune the corrections. The threshold was chosen for the test avatar. Results may differ with other faces and rigs.
-
-### Cheek calibration
-
-We simulated cheek movement by displacing cheek regions in the first frame of each synthetic demo. Calibration succeeded on the three near-neutral faces. Hybrid identified the correct side in all six one-sided trials on those faces. **Calibration failed on the smiling first frame of Demo 1.** When using a camera, register a relaxed face with your lips closed, then puff both cheeks without smiling. This test used image deformation and does not measure accuracy on real cheek puffs.
+With the tongue, pucker and blink-related gaze corrections enabled or disabled on both backends, the same five frames exceeded a 10-point difference, all in horizontal gaze. The clips lacked strong tongue extensions. These figures measure agreement between backends. Accuracy against actual facial movements remains unverified.
 
 ## Local control and privacy
 

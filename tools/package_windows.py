@@ -1,4 +1,4 @@
-"""Build the Windows bootstrap ZIP with pinned CPU inference assets."""
+"""Build the Windows bootstrap ZIP with the bundled DirectML model and CPU weights."""
 import hashlib
 import os
 import re
@@ -16,23 +16,20 @@ from tools import package
 NAME = f"GNMTracker-{package.VERSION}-Windows-x64"
 VENDORS = {
     "google-gnm": "69a73d4e70c0daacdb2af9e71cc8e52260868781",
-    "gnm-live": "60e15f7dd43aa30675a88060b123829c7febedc4",
 }
 SETUP_SOURCES = ("packaging/Launcher.cs", "packaging/FirstRun.cs", "packaging/SetupBridge.cs")
 SETUP_REFERENCES = ("/r:System.Windows.Forms.dll", "/r:System.Drawing.dll",
                     "/r:System.IO.Compression.FileSystem.dll")
 SETUP_TERMS = {"ja": "packaging/terms-ja.txt", "en": "packaging/terms-en.txt"}
 FILES = (
-    *package.PUBLIC_FILES, "desktop.py", "tools/download.py", "tools/build.py",
+    *package.PUBLIC_FILES, "desktop.py", "tools/download.py", "src/directml.py",
     "src/hybrid.py", "src/teacher_response.py", "src/lip_contact.py",
     "src/tracker.py", "src/tongue.py", "src/vmc.py", "src/vmc_ui.py",
     "src/i18n.py", "src/english.py", "src/model_sets.py",
     "tools/pack_head.py",
     *SETUP_SOURCES, *SETUP_TERMS.values(), "packaging/setup_runtime.py", "packaging/windows.lock",
-    "packaging/runtime.txt", "packaging/models.lock", "packaging/converter.lock",
-    "packaging/builders.lock", "GNMTracker.exe",
+    "packaging/runtime.txt", "packaging/models.lock", "GNMTracker.exe",
 )
-CONVERTERS = ("tfl2onnx", "rename_io", "to_fp16", "build_engine")
 SAMPLES = "gnm/prediction/fitter/sample_data/"
 DEMO_CLIPS = {SAMPLES + f"video/set_{i:02d}/clip_01.mp4" for i in range(1, 5)}
 
@@ -69,21 +66,16 @@ def vendors(dest):
     for name, commit in VENDORS.items():
         root = ROOT / "vendor" / name
         target = dest / "vendor" / name
-        paths = ["LICENSE"]
-        if name == "google-gnm":
-            paths += ["gnm"]
-        else:
-            paths += ["gnm_live/__init__.py", "gnm_live/trt_backend.py"]
-            paths += [f"tools/{name}.py" for name in CONVERTERS]
+        paths = ["LICENSE", "gnm"]
         archive = dest.parent / (name + ".zip")
         subprocess.run(["git", "archive", "--format=zip", "-o", str(archive), commit, *paths],
                        cwd=root, check=True)
         with ZipFile(archive) as z:
             allowed = DEMO_CLIPS | {SAMPLES + "README.md"}
-            if name == "google-gnm" and not allowed.issubset(z.namelist()):
+            if not allowed.issubset(z.namelist()):
                 raise ValueError("Missing sample clips or attribution")
             for p in z.namelist():
-                if name == "google-gnm" and not package.runtime_module(p):
+                if not package.runtime_module(p):
                     continue
                 if p in allowed or p == "LICENSE" or (p.endswith(".py") and not p.endswith("_test.py")):
                     z.extract(p, target)
@@ -98,9 +90,13 @@ def validate(names):
         raise ValueError(f"Missing package files: {sorted(missing)}")
     for name in names:
         parts = name.lower().split("/")
-        if parts[-1] in {"model_ui.py", "convert_large.py", "finish_conversion.py", "gmr.py"}:
+        if ("gnm-live" in parts or parts[-1] in {
+            "model_ui.py", "streaming.py", "convert_large.py", "finish_conversion.py", "gmr.py",
+            "converter.lock", "legacy.lock", "builders.lock", "build_engine.py", "trt_backend.py",
+        } or name in ("tools/build.py", "tools/validate_engines.py")):
             raise ValueError(f"Unexpected model component: {name}")
-        if name in ("GNMTracker.exe", "native/gnm_area.dll", bundled_mapper.FILE, bundled_mapper.HYBRID_FILE, "docs/tracking.png"):
+        if name in ("GNMTracker.exe", "native/gnm_area.dll", bundled_mapper.FILE, bundled_mapper.HYBRID_FILE,
+                    bundled_mapper.EDGE_FILE, "docs/tracking.png"):
             continue
         if name.startswith("vendor/google-gnm/") and name.removeprefix("vendor/google-gnm/") in DEMO_CLIPS:
             continue
@@ -139,12 +135,10 @@ def assemble(dest):
         (dest / name).write_text(setup_terms(dest, language), encoding="utf-8-sig")
     bundled_mapper.verify((dest / bundled_mapper.FILE).read_bytes())
     bundled_mapper.verify_hybrid((dest / bundled_mapper.HYBRID_FILE).read_bytes())
+    bundled_mapper.verify_edge((dest / bundled_mapper.EDGE_FILE).read_bytes())
     compile_launcher(dest)
     package.copy_area(dest)
     vendors(dest)
-    for name in CONVERTERS:
-        if not (dest / "vendor/gnm-live/tools" / (name + ".py")).is_file():
-            raise ValueError(f"Missing conversion script: {name}")
 
 
 def build():
@@ -166,6 +160,7 @@ def build():
             validate([entry.removeprefix(NAME + "/") for entry in z.namelist()])
             bundled_mapper.verify(z.read(NAME + "/" + bundled_mapper.FILE))
             bundled_mapper.verify_hybrid(z.read(NAME + "/" + bundled_mapper.HYBRID_FILE))
+            bundled_mapper.verify_edge(z.read(NAME + "/" + bundled_mapper.EDGE_FILE))
         pending.replace(target)
     with target.open("rb") as f:
         digest = hashlib.file_digest(f, "sha256").hexdigest()

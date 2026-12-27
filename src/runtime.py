@@ -319,7 +319,7 @@ class Session(threading.Thread):
 
             video_60 = not self.source.camera and self.limit >= 60
             tracker = Tracker(self.fov, image_threads=2 if video_60 else 3)
-            # The first CUDA graph launch can consume several frame intervals.
+            # The first DirectML inference can consume several frame intervals.
             # Finish it before the reader starts timestamping actual frames.
             tracker.prime(self.stop)
             # Collect the temporary objects from model and Qt initialization

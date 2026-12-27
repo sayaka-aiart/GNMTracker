@@ -76,11 +76,11 @@ internal sealed class FirstRun : Form
     {
         heading.Text = Launcher.Local("GNM Tracker のセットアップ", "Set up GNM Tracker");
         description.Text = Launcher.Local(
-            "初回は Hybrid 用のモデルと実行環境を準備します。モデルは約 90 MB です。別途、数 GB のライブラリと変換ツールを取得します。空き容量は 20 GB 以上を推奨します。\n\n" +
-            "Google GNM、OpenCV YuNet、Python、TensorRT、CUDA、Qt for Python（LGPLv3）などを各配布元から取得します。Visual C++ x64 が不足している場合は Microsoft から取得し、管理者の承認を求めます。\n\n" +
+            "初回は Hybrid（DirectML）を準備します。空き容量は 2 GB 以上を推奨します。\n\n" +
+            "Google GNM、OpenCV YuNet、Python、ONNX Runtime DirectML、Qt for Python（LGPLv3）などを各配布元から取得します。Visual C++ x64 が不足している場合は Microsoft から取得し、管理者の承認を求めます。\n\n" +
             "対応するモデルとライブラリは同じ Windows ユーザーで共有します。動作確認には合成動画を使用し、カメラは起動しません。開始前に利用条件をご確認ください。",
-            "Hybrid setup downloads about 90 MB of models plus several GB of libraries and conversion tools. Allow 20 GB of free space.\n\n" +
-            "Setup gets Google GNM, OpenCV YuNet, Python, TensorRT, CUDA, Qt for Python (LGPLv3) and other components from their publishers. If Visual C++ x64 is missing, Windows will ask for administrator approval to install it from Microsoft.\n\n" +
+            "Setup prepares Hybrid (DirectML). Allow 2 GB of free space.\n\n" +
+            "Setup gets Google GNM, OpenCV YuNet, Python, ONNX Runtime DirectML, Qt for Python (LGPLv3) and other components from their publishers. If Visual C++ x64 is missing, Windows will ask for administrator approval to install it from Microsoft.\n\n" +
             "Compatible versions share models and libraries for this Windows account. Tests use synthetic video and leave your camera off. Please review the terms before starting.");
         terms.Text = Launcher.Local("利用条件を読む", "View terms");
         start.Text = Launcher.Local("セットアップ開始", "Start setup");
@@ -131,16 +131,13 @@ internal sealed class FirstRun : Form
         if (line == "VCRUNTIME") return Launcher.Local("Microsoft Visual C++ x64 を確認しています",
             "Checking Microsoft Visual C++ x64");
         if (line == "PYTHON") return Launcher.Local("Python を準備しています", "Preparing Python");
-        if (line.StartsWith("REUSE ")) return Launcher.Local("既存のモデルと GPU 用エンジンを再利用します",
-            "Reusing compatible models and GPU engine");
+        if (line.StartsWith("REUSE ")) return Launcher.Local("既存のモデルを再利用します",
+            "Reusing compatible models");
         if (line.StartsWith("TRANSFER ")) return Launcher.Local("ダウンロード中  ", "Downloading  ") + line.Substring(9) + "%";
         if (line.StartsWith("PKG ")) return Launcher.Local("ライブラリを確認しています  ", "Checking libraries  ") + line.Substring(4);
         if (line.StartsWith("MODEL ")) return Launcher.Local("モデルを確認しています  ", "Checking models  ") + line.Substring(6);
-        if (line.StartsWith("CONVERTER ")) return Launcher.Local("変換ツールを準備しています  ", "Preparing conversion tools  ") + line.Substring(10);
-        if (line.StartsWith("GPU ")) return Launcher.Local("Hybrid 用の GPU エンジンを作成しています",
-            "Building the Hybrid GPU engine");
-        if (line == "TEST") return Launcher.Local("合成動画で Hybrid を確認しています",
-            "Testing Hybrid with synthetic video");
+        if (line == "TEST") return Launcher.Local("合成動画で Hybrid（DirectML）を確認しています",
+            "Testing Hybrid (DirectML) with synthetic video");
         if (line == "DONE") return Launcher.Local("準備が完了しました", "Setup complete");
         return null;
     }
@@ -149,12 +146,8 @@ internal sealed class FirstRun : Form
     {
         switch (code)
         {
-            case 2: return Launcher.Local("NVIDIA GPU とドライバーを確認してください。",
-                "Could not find a compatible NVIDIA GPU. Check the GPU and its driver.");
-            case 3: return Launcher.Local("Compute Capability 7.5 以上の NVIDIA GPU が必要です。",
-                "An NVIDIA GPU with compute capability 7.5 or higher is required.");
-            case 4: return Launcher.Local("CUDA 13 に対応した NVIDIA ドライバーに更新してください。",
-                "Update your NVIDIA driver to a version that supports CUDA 13.");
+            case 2: return Launcher.Local("DirectX 12 と DXCore が必要です。",
+                "DirectX 12 and DXCore are required.");
             case 7: return Launcher.Local(
                 "Visual C++ x64 を準備できません。インターネット接続と管理者の承認を確認してください。\nログ  ",
                 "Could not set up Visual C++ x64. Check your connection and approve the administrator prompt.\nLog  ") +
@@ -179,7 +172,7 @@ internal sealed class FirstRun : Form
             "作成と確認が終わるまで、パソコンをスリープさせずにお待ちください。Microsoft の確認画面が表示されたら内容をご確認ください。\n\n完了後にアプリが開きます。",
             "Keep your PC awake until setup finishes. If Windows asks for permission to install Microsoft Visual C++, review the prompt to continue.\n\nGNM Tracker will open when setup is complete.");
         progress.Visible = status.Visible = true;
-        status.Text = Launcher.Local("GPU を確認しています", "Checking your GPU");
+        status.Text = Launcher.Local("DirectX を確認しています", "Checking DirectX");
         var worker = new BackgroundWorker();
         worker.DoWork += delegate(object sender, DoWorkEventArgs e) {
             int code;

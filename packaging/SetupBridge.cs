@@ -3,45 +3,27 @@
 using System;
 using System.Diagnostics;
 using System.IO;
-using System.Runtime.InteropServices;
 using System.Text;
 
 internal static class SetupBridge
 {
-    [DllImport("nvcuda.dll"), DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    static extern int cuInit(uint flags);
-    [DllImport("nvcuda.dll"), DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    static extern int cuDeviceGet(out int device, int ordinal);
-    [DllImport("nvcuda.dll"), DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    static extern int cuDriverGetVersion(out int version);
-    [DllImport("nvcuda.dll"), DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    static extern int cuDeviceGetName(StringBuilder name, int length, int device);
-    [DllImport("nvcuda.dll"), DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    static extern int cuDeviceGetAttribute(out int value, int attribute, int device);
-
     internal static int Probe()
     {
-        int device, major, minor, version;
-        var name = new StringBuilder(256);
-        // CUDA device 0 is the device used by the tracker and the engine builder.
-        if (cuInit(0) != 0 || cuDeviceGet(out device, 0) != 0 ||
-            cuDriverGetVersion(out version) != 0 || cuDeviceGetName(name, name.Capacity, device) != 0 ||
-            cuDeviceGetAttribute(out major, 75, device) != 0 ||
-            cuDeviceGetAttribute(out minor, 76, device) != 0) return 2;
-        Console.WriteLine("{0}  /  SM {1}.{2}  /  CUDA {3}.{4}", name, major, minor,
-                          version / 1000, version % 1000 / 10);
-        if (major * 10 + minor < 75) return 3;
-        return version < 13000 ? 4 : 0;
+        // Do not probe the primary adapter here. ORT selects a high-performance
+        // GPU and runs actual inference during the mandatory Hybrid self-test.
+        foreach (var dll in new [] { "dxcore.dll", "d3d12.dll" })
+            if (!File.Exists(Path.Combine(Environment.SystemDirectory, dll))) return 2;
+        Console.WriteLine("DirectX 12 / DXCore / DirectML");
+        return 0;
     }
 
     static void Forward(string line, Action<string> report)
     {
         if (line == null) return;
-        if (line.StartsWith("MODEL ") || line.StartsWith("CONVERTER ") || line.StartsWith("REUSE "))
+        if (line.StartsWith("MODEL ") || line.StartsWith("REUSE "))
             report(line);
         else if (line.StartsWith("[") && line.Contains("] ") && line.Contains("/"))
             report("PKG " + line);
-        else if (line.StartsWith("Building the TensorRT engine")) report("GPU 1");
         else if (line.StartsWith("Testing Hybrid")) report("TEST");
     }
 

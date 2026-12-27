@@ -1,15 +1,12 @@
 """Prepare shared per-user dependencies and launch using the pinned embedded Python."""
-import ctypes
 import hashlib
 import importlib
 import json
 import os
-import re
 import runpy
 import shutil
 import subprocess
 import sys
-import tarfile
 import traceback
 import zipfile
 from contextlib import contextmanager
@@ -18,15 +15,13 @@ from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from src.model_sets import ENGINE, complete, inventory
+from src.model_sets import complete, inventory
 
 STATE = ROOT / "runtime"
 RUNTIME = Path(sys.executable).resolve().parents[1]
 LOCK = ROOT / "packaging/windows.lock"
 MODEL_LOCK = ROOT / "packaging/models.lock"
-CONVERTER_LOCK = ROOT / "packaging/converter.lock"
-BUILDER_LOCK = ROOT / "packaging/builders.lock"
-VERSION = "0.53.0"
+VERSION = "0.54.1"
 
 
 def digest(path):
@@ -40,10 +35,10 @@ def pins(path):
         parsed = urlsplit(url)
         if (
             parsed.scheme != "https"
-            or parsed.netloc not in ("files.pythonhosted.org", "pypi.nvidia.com")
+            or parsed.netloc != "files.pythonhosted.org"
             or len(checksum) != 64
             or any(c not in "0123456789abcdef" for c in checksum)
-            or not parsed.path.endswith((".whl", ".tar.gz"))
+            or not parsed.path.endswith(".whl")
         ):
             raise ValueError("Invalid runtime pin")
         yield checksum, url
@@ -70,7 +65,7 @@ def fetch(checksum, url, folder=None):
 
 
 def file_io_path(path):
-    """Use extended Windows paths for wheel extraction and the matching cleanup."""
+    """Use extended Windows paths for wheel extraction."""
     if os.name != "nt":
         return path
     value = os.path.abspath(path)
@@ -89,7 +84,7 @@ def install(archive, destination):
             for entry in wheel.infolist():
                 parts = entry.filename.split("/", 2)
                 if parts[0].endswith(".data") and len(parts) == 3 and parts[1] in ("purelib", "platlib"):
-                    # Some pinned wheels (libclang) install modules under .data/platlib.
+                    # Some pinned wheels install modules under .data/platlib.
                     target = destination / parts[2]
                     if not target.resolve().is_relative_to(destination.resolve()):
                         raise ValueError("Invalid wheel path")
@@ -99,21 +94,6 @@ def install(archive, destination):
                             shutil.copyfileobj(src, dst)
                     continue
                 wheel.extract(entry, destination)
-    elif archive.name.startswith("tensorrt_cu13-"):
-        with tarfile.open(archive, "r:gz") as source:
-            for member in source:
-                relative = member.name.partition("/")[2]
-                if member.isfile() and (
-                    relative.startswith("tensorrt/") or relative in ("LICENSE.txt", "PKG-INFO")
-                ):
-                    if relative in ("LICENSE.txt", "PKG-INFO"):
-                        relative = "tensorrt/" + relative
-                    path = destination / relative
-                    if not path.resolve().is_relative_to(destination.resolve()):
-                        raise ValueError("Invalid path")
-                    path.parent.mkdir(parents=True, exist_ok=True)
-                    with source.extractfile(member) as src, path.open("wb") as dst:
-                        shutil.copyfileobj(src, dst)
     else:
         raise ValueError("Unexpected distribution: " + archive.name)
 
@@ -133,74 +113,14 @@ def dependencies(lock, folder, prefix=""):
         archive.unlink()
 
 
-def builder_files(folder, lock):
-    for line in lock.read_text(encoding="ascii").splitlines():
-        checksum, name = line.split()
-        if not re.fullmatch(r"nvinfer_builder_resource_(?:sm\d+|ptx)_10\.dll", name):
-            raise ValueError("Invalid TensorRT builder filename")
-        yield folder / "packages/tensorrt_libs" / name, checksum
-
-
-def restore_builders():
-    # A new GPU or model revision may require a rebuild after the one-time
-    # builder files were removed. Keep the existing runtime modules untouched.
-    missing = [p for p, _ in builder_files(RUNTIME, BUILDER_LOCK) if not p.is_file()]
-    if not missing:
-        return
-    print("BUILDERS", flush=True)
-    pin = next(pin for pin in pins(LOCK) if "/tensorrt_cu13_libs-" in pin[1])
-    archive = fetch(*pin)
-    with zipfile.ZipFile(archive) as wheel:
-        for path in missing:
-            part = path.with_suffix(".part")
-            with wheel.open("tensorrt_libs/" + path.name) as src, part.open("wb") as dst:
-                shutil.copyfileobj(src, dst, 1024 * 1024)
-            part.replace(path)
-    archive.unlink()
-
-
-def remove_builders(folder, lock):
-    # Only remove the exact setup binaries from the pinned NVIDIA wheel.
-    for path, checksum in builder_files(folder, lock):
-        if path.is_file() and path.resolve().is_relative_to(folder.resolve()) and digest(path) == checksum:
-            path.unlink()
-
-
-def device():
-    driver = ctypes.WinDLL("nvcuda.dll", winmode=0x800)
-    gpu = ctypes.c_int()
-    name = ctypes.create_string_buffer(256)
-    if (driver.cuInit(0) or driver.cuDeviceGet(ctypes.byref(gpu), 0)
-            or driver.cuDeviceGetName(name, len(name), gpu)):
-        raise RuntimeError("Cannot identify CUDA device 0")
-    return name.value
-
-
-def model_key(gpu, runtime_key, locks):
-    # Changes to tracking UI or app version alone never invalidate the GPU engine.
-    h = hashlib.sha256(b"GNM-Hybrid-v4-TRT-v1\0" + gpu + b"\0" + runtime_key.encode("ascii"))
-    for lock in locks:
-        h.update(lock.read_bytes().replace(b"\r\n", b"\n"))
+def model_key(runtime_key, lock):
+    # The geometry and metadata are independent of the installed GPU.
+    h = hashlib.sha256(b"GNM-Hybrid-v4-DML-v1\0" + runtime_key.encode("ascii"))
+    h.update(lock.read_bytes().replace(b"\r\n", b"\n"))
     return h.hexdigest()[:24]
 
 
-def build_engine(models, converter):
-    print("Building the TensorRT engine for this GPU. This may take several minutes.", flush=True)
-    with (STATE / "setup.log").open("a", encoding="utf-8") as log, subprocess.Popen(
-        [sys.executable, "-u", "tools/build.py"],
-        env={**os.environ, "GNM_TRACKER_MODELS": str(models),
-             "GNM_CONVERTER": str(converter / "packages")},
-        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace",
-    ) as child:
-        for line in child.stdout:
-            print(line, end="", flush=True)
-            log.write(line)
-            log.flush()
-        if child.wait():
-            raise RuntimeError("TensorRT engine build failed")
-
-
-def prepare_models(models, converter):
+def prepare_models(models):
     from tools.download import pinned_models, verified_model
     from tools.pack_head import pack_head
 
@@ -210,20 +130,10 @@ def prepare_models(models, converter):
         verified_model(*spec)
     pack_head(models / "head/gnm_head.npz", models / "head",
               [entries["edge/metadata.json"][2].parent])
-    dependencies(CONVERTER_LOCK, converter, "CONVERTER ")
-    restore_builders()
-    (models / ENGINE).unlink(missing_ok=True)
-    build_engine(models, converter)
 
 
-def cleanup(models, converter):
-    from tools.download import SPECS
-    (models / SPECS["edge"][-1] / "model.tflite").unlink(missing_ok=True)
+def cleanup(models):
     (models / "head/gnm_head.npz").unlink(missing_ok=True)
-    for folder, parent in ((models / "conversion", models), (converter, RUNTIME)):
-        if folder.is_dir() and folder.resolve() == parent.resolve() / folder.name:
-            shutil.rmtree(file_io_path(folder))
-    remove_builders(RUNTIME, BUILDER_LOCK)
 
 
 def test_hybrid():
@@ -232,12 +142,12 @@ def test_hybrid():
     subprocess.run([sys.executable, "desktop.py", "--self-test"], env=env, check=True)
 
 
-def install_models(models, converter):
+def install_models(models):
     if complete(models):
         print("REUSE models", flush=True)
         test_hybrid()
         return
-    prepare_models(models, converter)
+    prepare_models(models)
     test_hybrid()
     sizes = inventory(models)
     if not all(sizes.values()):
@@ -246,9 +156,9 @@ def install_models(models, converter):
     pending.write_text(json.dumps(sizes), encoding="ascii")
     pending.replace(models / ".complete")
     try:
-        cleanup(models, converter)
+        cleanup(models)
     except OSError as exc:
-        print("Could not remove temporary conversion files:", exc, flush=True)
+        print("Could not remove temporary checkpoint:", exc, flush=True)
 
 
 @contextmanager
@@ -278,9 +188,8 @@ def main():
     os.environ["PYTHONUTF8"] = "1"
     if RUNTIME.parent.name != "runtime" or RUNTIME.parent.parent.name != "shared":
         raise RuntimeError("Run setup via GNMTracker.exe")
-    key = model_key(device(), RUNTIME.name, (MODEL_LOCK, CONVERTER_LOCK))
+    key = model_key(RUNTIME.name, MODEL_LOCK)
     models = RUNTIME.parent.parent / "models" / key
-    converter = RUNTIME / "converter"
     os.environ["GNM_TRACKER_MODELS"] = str(models)
     ready = STATE / "ready"
     token = f"{VERSION} {key}"
@@ -294,13 +203,13 @@ def main():
         runpy.run_path(str(ROOT / "desktop.py"), run_name="__main__")
         return 0
     ready.unlink(missing_ok=True)
-    print("GNM Tracker | NVIDIA CUDA / TensorRT / Qt for Python (LGPLv3)")
+    print("GNM Tracker | Hybrid / DirectML FP16 / Qt for Python (LGPLv3)")
     print("Licenses, sources and replacement instructions: RUNTIME.md", flush=True)
     dependencies(LOCK, RUNTIME)
     importlib.invalidate_caches()
     if str(RUNTIME / "packages") not in sys.path:
         sys.path.append(str(RUNTIME / "packages"))
-    install_models(models, converter)
+    install_models(models)
     ready.write_text(token + "\n", encoding="ascii")
     return 0
 

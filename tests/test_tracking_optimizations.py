@@ -1,4 +1,4 @@
-"""Offline equivalence checks for the tracking path. No CUDA engine or camera."""
+"""Offline equivalence checks for the tracking path. No GPU or camera."""
 
 import json
 import threading
@@ -25,7 +25,7 @@ from tools.package import pack_head
 def head(tmp_path_factory):
     folder = tmp_path_factory.mktemp("head")
     full = head_path(MODELS / "head")
-    meta = [MODELS / "engines/edge"]
+    meta = [MODELS / "v4_0/landmarks/head/edge_xxs"]
     data = json.loads((meta[0] / "metadata.json").read_text(encoding="utf8"))
     ids = np.array(data["signatures"][0]["tasks"][0]["landmarks"]["landmark_indices"])
     pack_head(full, folder, meta)

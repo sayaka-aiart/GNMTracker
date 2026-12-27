@@ -223,24 +223,6 @@ def test_warmup_cannot_advance_real_tracking_or_run_after_stop():
     assert t.glr.backend.prime.call_count == 1
 
 
-def test_prime_only_runs_once_and_uses_blank_landmark_image():
-    from src.streaming import ReplayBackend
-
-    spec = SimpleNamespace(shape=(1, 448, 448, 3), dtype=np.uint8)
-    engine = SimpleNamespace(inputs={"image": spec})
-    launched = []
-
-    class Fake(ReplayBackend):
-        def __call__(self, inputs, *, signature):
-            self.runners[signature] = engine
-            launched.append(inputs)
-
-    backend = Fake({"serving_default": engine})
-    backend.prime("serving_default")
-    backend.prime("serving_default")
-    assert len(launched) == 1 and not launched[0]["image"].any()
-
-
 def test_planned_midpoint_wait_is_bounded_and_uses_new_measurement():
     out = Output()
     out.interpolate = True

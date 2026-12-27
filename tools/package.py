@@ -1,4 +1,4 @@
-"""Assemble a local Windows x64 folder for the GPU used to build the engines."""
+"""Assemble a local Windows x64 folder for Hybrid with DirectML FP16."""
 
 import hashlib
 import json
@@ -13,7 +13,7 @@ sys.path.insert(0, str(ROOT))
 from src import bundled_mapper
 from tools.pack_head import pack_head
 
-VERSION = "0.53.0"
+VERSION = "0.54.1"
 DEST = ROOT / f"dist/GNMTracker-{VERSION}"
 ENV = Path(sys.prefix) / "Lib/site-packages"
 UPSTREAM = ROOT / "vendor/google-gnm"
@@ -21,9 +21,9 @@ PACKAGE_NAMES = [
     "absl", "ai_edge_litert", "av", "av.libs", "backports", "certifi", "charset_normalizer",
     "colorama", "cv2", "cv2_enumerate_cameras", "cv2_enumerate_cameras.libs", "einops",
     "etils", "flatbuffers", "idna", "imageio", "immutabledict", "jaxtyping", "ml_dtypes",
-    "ml_dtypes.libs", "numpy", "numpy.libs", "nvidia", "opt_einsum", "packaging", "PIL",
-    "polygraphy", "PySide6", "requests", "rtree", "scipy", "scipy.libs", "shiboken6",
-    "tensorrt", "tensorrt_bindings", "tensorrt_libs", "threadpoolctl.py", "tqdm", "trimesh",
+    "ml_dtypes.libs", "numpy", "numpy.libs", "mpmath", "onnxruntime", "opt_einsum", "packaging", "PIL",
+    "sympy", "PySide6", "requests", "rtree", "scipy", "scipy.libs", "shiboken6",
+    "threadpoolctl.py", "tqdm", "trimesh",
     "typeguard", "typing_extensions.py", "urllib3", "wadler_lindig", "six.py", "websockets",
 ]
 
@@ -44,8 +44,6 @@ def tree_files(src):
         raise FileNotFoundError(src)
     for item in src.rglob("*"):
         if not item.is_file() or "__pycache__" in item.parts:
-            continue
-        if item.name.startswith("nvinfer_builder_resource_"):
             continue
         yield item
 
@@ -79,6 +77,8 @@ PUBLIC_FILES = (
     "parameters.csv",
     bundled_mapper.FILE,
     bundled_mapper.HYBRID_FILE,
+    bundled_mapper.EDGE_FILE,
+    f"docs/releases/v{VERSION}.md",
 )
 
 
@@ -89,6 +89,7 @@ def copy_public_files(destination):
         copy(ROOT / name, destination / name)
     bundled_mapper.verify((destination / bundled_mapper.FILE).read_bytes())
     bundled_mapper.verify_hybrid((destination / bundled_mapper.HYBRID_FILE).read_bytes())
+    bundled_mapper.verify_edge((destination / bundled_mapper.EDGE_FILE).read_bytes())
 
 
 def copy_area(destination):
@@ -103,8 +104,6 @@ def runtime_module(name):
 
 def tracking_files():
     # A local models directory may also contain experimental networks and recordings.
-    yield Path("models/engines/edge/metadata.json")
-    yield Path("models/engines/edge/serving_default.engine")
     for filename in ("metadata.json", "model.tflite"):
         yield Path("models/mapper") / filename
 
@@ -122,8 +121,7 @@ def runtime_files():
         else:
             yield item
     distributions = {s.lower().replace(".py", "") for s in PACKAGE_NAMES} | {
-        "absl_py", "opencv_python", "pillow", "pyside6_essentials", "nvidia_cuda_runtime",
-        "tensorrt_cu13_libs", "tensorrt_cu13_bindings", "tensorrt_cu13",
+        "absl_py", "opencv_python", "pillow", "pyside6_essentials", "onnxruntime_directml",
     }
     for meta in ENV.glob("*.dist-info"):
         if meta.name.split("-")[0].lower() in distributions:
@@ -198,7 +196,7 @@ def shared_assets(destination):
         files[Path(name)] = models / name
     with tempfile.TemporaryDirectory(dir=destination.parent) as temp:
         pack_head(models / "head/gnm_head.npz", Path(temp),
-                  [models / "engines/edge"])
+                  [models / "v4_0/landmarks/head/edge_xxs"])
         files[Path("head/tracking_head.npz")] = Path(temp) / "tracking_head.npz"
         model_id = publish_assets(destination.parent, "models", files)
     pending = destination / "shared.json.tmp"
@@ -235,13 +233,7 @@ def package():
         if path.suffix in {".py", ".svg", ".qss"} or path.name == "geometry_channels.txt":
             copy(path, DEST / "src" / path.name)
     copy_area(DEST)
-    for name in [
-        "vendor/google-gnm/LICENSE",
-        "vendor/gnm-live/LICENSE",
-        "vendor/gnm-live/gnm_live/__init__.py",
-        "vendor/gnm-live/gnm_live/trt_backend.py",
-    ]:
-        copy(ROOT / name, DEST / name)
+    copy(UPSTREAM / "LICENSE", DEST / "vendor/google-gnm/LICENSE")
     copy_public_files(DEST)
     for path in (UPSTREAM / "gnm").rglob("*.py"):
         if runtime_module(path.relative_to(UPSTREAM).as_posix()) and not path.name.endswith("_test.py"):

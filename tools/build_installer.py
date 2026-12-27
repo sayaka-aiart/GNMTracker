@@ -39,6 +39,7 @@ def extract(archive, target):
         validate(files)
         bundled_mapper.verify(z.read(files[bundled_mapper.FILE]))
         bundled_mapper.verify_hybrid(z.read(files[bundled_mapper.HYBRID_FILE]))
+        bundled_mapper.verify_edge(z.read(files[bundled_mapper.EDGE_FILE]))
         for name, entry in files.items():
             dest = target / name
             dest.parent.mkdir(exist_ok=True, parents=True)
@@ -107,7 +108,8 @@ def stage_files(stage, archive):
     files = extract(archive, payload)
     for name in (*SETUP_SOURCES, "RUNTIME.md", "RUNTIME.en.md", "THIRD_PARTY.md", "THIRD_PARTY.en.md",
                  "packaging/setup_runtime.py", "packaging/windows.lock",
-                 "packaging/models.lock", "packaging/converter.lock", "packaging/builders.lock"):
+                 "packaging/models.lock", "src/app.py", "src/directml.py", "src/tracker.py",
+                 "docs/releases/v" + VERSION + ".md"):
         if (ROOT / name).read_bytes() != (payload / name).read_bytes():
             raise ValueError("Rebuild the Windows ZIP with tools/package.py first: " + name)
     wizard_art(stage)

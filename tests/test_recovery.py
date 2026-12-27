@@ -383,6 +383,49 @@ def test_error_text_tells_a_failed_start_from_a_later_stop(window, started, expe
     assert window.notice.text() == expected + "理由"
 
 
+def test_tracking_warning_requires_sustained_slow_tracking(window, monkeypatch):
+    from src import app
+
+    clock = SimpleNamespace(monotonic=lambda: now)
+    monkeypatch.setattr(app, "time", clock)
+    window.limit.setCurrentIndex(0)
+
+    def tick(at, **changes):
+        nonlocal now
+        now = at
+        window.worker.preview = preview(**({"fps": 13.4, "input_fps": 60.0} | changes))
+        window.poll()
+        return not window.rate_warning.isHidden()
+
+    now = 0
+    assert not tick(0)
+    assert not tick(2.9)
+    assert not tick(3, fps=48)
+    assert not tick(4)
+    assert tick(7)
+    assert "GPU" in window.rate_warning.text()
+    assert tick(8, fps=48)
+    assert not tick(9, fps=55)
+    assert not tick(10)
+    assert not tick(13, points=None, error=None)
+    assert not tick(14)
+    assert tick(17)
+    window.reset_monitor()
+    assert window.rate_warning.isHidden()
+    assert not tick(20)
+
+
+@pytest.mark.parametrize("limit,input_fps,fps", [
+    (0, 30, 30), (1, 60, 30), (2, 60, 20), (0, 0, 13.4), (0, 60, 0),
+])
+def test_tracking_warning_respects_input_and_cap(window, limit, input_fps, fps):
+    window.limit.setCurrentIndex(limit)
+    for now in (1, 5):
+        window.preview_time = now
+        window.update_rate_warning(preview(input_fps=input_fps, fps=fps))
+    assert window.rate_warning.isHidden()
+
+
 def test_output_trouble_is_shown_until_it_recovers(window):
     window.mode.setCurrentIndex(0)
     window.send.setChecked(True)

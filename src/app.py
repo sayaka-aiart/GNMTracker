@@ -56,6 +56,7 @@ RESOLUTIONS = [
     (0, 0, 0),
 ]
 EXPOSURES = (0, -6, -7, -8)
+TRACKING_LIMITS = (60, 30, 20)
 
 
 def camera_profile(values=None):
@@ -92,7 +93,7 @@ def latency_tip(samples, now):
 class Window(QMainWindow):
     def __init__(self, config_dir=CONFIG, *, default_language=None):
         super().__init__()
-        self.setWindowTitle("GNM Tracker 0.53.0  •  GNM Head")
+        self.setWindowTitle("GNM Tracker 0.54.1  •  GNM Head")
         self.setWindowIcon(QIcon(logo(96)))
         self.resize(1280, 800)
         self.setMinimumSize(945, 620)
@@ -254,7 +255,7 @@ class Window(QMainWindow):
         self.control_button.setToolTip("ローカルAPI と MCP の設定")
         self.language_button = button(Message("English", "日本語"), "", self.switch_language)
         self.language_button.setToolTip("表示言語を切り替え")
-        self.version_tag = label("    FACE TRACKING   /   0.53.0", "tag")
+        self.version_tag = label("    FACE TRACKING   /   0.54.1", "tag")
         self.compare_button.setIcon(icon("phone"))
         header = row(
             brand,
@@ -329,7 +330,7 @@ class Window(QMainWindow):
             "非対応機種では元の設定で続行します。"
         )
         b.addWidget(self.exposure)
-        self.limit = combo(["60 fps", "30 fps", "20 fps"])
+        self.limit = combo([f"{fps} fps" for fps in TRACKING_LIMITS])
         self.inference = label("", "micro")
         self.inference.setToolTip(Message(
             "GPUで729点を検出し、CPUで頭部姿勢・視線・頬・表情を推定します。",
@@ -426,6 +427,15 @@ class Window(QMainWindow):
         center.addLayout(top)
         self.view = Viewfinder()
         center.addWidget(self.view, 1)
+        self.slow_since = None
+        self.rate_warning = label(Message(
+            "実追跡が遅れています。使用する GPU と他のアプリの負荷を確認してください。",
+            "Tracking is slow. Check the selected GPU and other apps’ GPU usage.",
+        ), "micro")
+        self.rate_warning.setWordWrap(True)
+        self.rate_warning.setStyleSheet("color: #ffc46b")
+        self.rate_warning.hide()
+        center.addWidget(self.rate_warning)
         self.fps = Reading("実追跡", "fps")
         self.fps.setToolTip("顔を検出し、表情を計算できた入力の枚数です。補間は含みません。")
         self.ms = Reading("解析", "ms")
@@ -1090,7 +1100,23 @@ class Window(QMainWindow):
             self.status_light.setText("○")
             self.badge.setText("スタンバイ")
 
+    def update_rate_warning(self, frame):
+        # Compare real tracking to what this source and the user-selected cap allow.
+        target = min(frame.input_fps, TRACKING_LIMITS[self.limit.currentIndex()])
+        if frame.points is None or frame.fps <= 0 or target <= 0 or frame.fps >= 0.85 * target:
+            self.slow_since = None
+            self.rate_warning.hide()
+        elif frame.fps < 0.75 * target:
+            if self.slow_since is None:
+                self.slow_since = self.preview_time
+            elif self.preview_time - self.slow_since >= 3.0:
+                self.rate_warning.show()
+        elif self.rate_warning.isHidden():
+            self.slow_since = None
+
     def reset_monitor(self):
+        self.slow_since = None
+        self.rate_warning.hide()
         for reading in (self.res, self.fps, self.ms, self.err):
             reading.show_value()
         for angle in self.angles:
@@ -1124,7 +1150,7 @@ class Window(QMainWindow):
                 exposure=self.profile.camera_exposure if source.camera else 0,
             ),
             self.profile,
-            limit=[60, 30, 20][self.limit.currentIndex()],
+            limit=TRACKING_LIMITS[self.limit.currentIndex()],
         )
         if self.comparison is not None and self.comparison.connected:
             self.worker.comparison = self.comparison.store
@@ -1232,6 +1258,7 @@ class Window(QMainWindow):
             f"{f.image.shape[1]} × {f.image.shape[0]}", phrase("入力  {0} fps", f"{f.input_fps:.1f}")
         )
         self.fps.show_value(f"{f.fps:.1f}")
+        self.update_rate_warning(f)
         self.ms.show_value(f"{f.ms:.1f}")
         camera = self.current() and self.current().camera
         if camera:

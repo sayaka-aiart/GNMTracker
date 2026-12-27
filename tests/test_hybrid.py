@@ -49,7 +49,7 @@ def test_cpu_prior_only_loads_pinned_inference_weights():
     assert estimator.estimate(np.full((729, 2), np.nan), np.eye(3)) is None
 
 
-def test_hybrid_only_uses_edge_engine_and_never_reuses_a_prior():
+def test_hybrid_uses_original_metadata_and_bundled_directml_backend():
     with (
         patch("src.tracker.landmarks.LandmarkModel.from_custom_dir") as glr,
         patch("src.tracker.load_detector"),
@@ -62,8 +62,8 @@ def test_hybrid_only_uses_edge_engine_and_never_reuses_a_prior():
         t = Tracker()
         t.prime(threading.Event())
         t.close()
-        assert glr.call_args.args[0].name == "edge"
-        assert glr.call_args.kwargs["backend_cls"].__name__ == "ReplayBackend"
+        assert glr.call_args.args[0].parts[-4:] == ("v4_0", "landmarks", "head", "edge_xxs")
+        assert glr.call_args.kwargs["backend_cls"].__name__ == "DirectMLBackend"
         assert t.estimator is estimator.return_value
         glr.assert_called_once()
         np.testing.assert_array_equal(estimator.call_args.args[0], ids)

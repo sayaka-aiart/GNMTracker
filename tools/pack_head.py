@@ -17,7 +17,7 @@ def pack_head(source, target, engine_paths):
 
     ids = indices(engine_paths[0])
     if len(ids) != 729 or any(not np.array_equal(ids, indices(p)) for p in engine_paths[1:]):
-        raise ValueError("All included GLR engines must use the same 729 vertices")
+        raise ValueError("All included GLR models must use the same 729 vertices")
     check_layout(ids)
     vertices, edges, strength = template_edges(source)
     selected, remap = np.unique(edges.ravel(), return_inverse=True)

@@ -126,7 +126,24 @@ def fixture():
             thread.join(2)
 
 
-def check(app, w, screenshot=None):
+def check_midpoint():
+    """Check 30 -> 60 fps independently of how fast the GPU tracks a demo."""
+    from src.outputs import INDEX, Motion
+    from src.resample import PERIOD, Timeline
+
+    a, b = Motion.rest(), Motion.rest()
+    channel = INDEX["jawOpen"]
+    a.blend[channel], b.blend[channel] = 0, 1
+    timeline = Timeline()
+    timeline.add(0, a)
+    timeline.add(2 * PERIOD, b)
+    midpoint, blended = timeline.sample(PERIOD)
+    assert blended and midpoint.blend[channel] == 0.5
+    _, extrapolated = timeline.sample(3 * PERIOD)
+    assert not extrapolated
+
+
+def check(app, w, screenshot=None, *, setup=False):
     def until(test, timeout=6):
         end = time.monotonic() + timeout
         while not test():
@@ -139,6 +156,15 @@ def check(app, w, screenshot=None):
                 w.error,
             )
 
+    def check_stream(link, minimum, timeout=6):
+        # Slow adapters can deliver valid poses too late to interpolate. During
+        # setup require new tracked frames and acknowledged packets instead.
+        # The developer integration check still requires real blended packets.
+        start = w.last.sequence
+        until(lambda: link.count >= minimum and w.last.sequence != start
+              and w.last.points is not None and (setup or link.blended > 0), timeout)
+
+    check_midpoint()
     with fixture() as service:
         assert not w.send.isChecked() and not w.current().camera
         w.mode.setCurrentIndex(w.mode.findData("direct"))
@@ -147,9 +173,8 @@ def check(app, w, screenshot=None):
         w.send.click()
         first = w.direct
         assert not w.mode.isEnabled()
-        until(
-            lambda: first.count >= 40 and w.last.blended > 0 and "VTS" in w.net.text()
-        )
+        check_stream(first, 40)
+        until(lambda: "VTS" in w.net.text())
         default_inputs = CUSTOM.keys() | {"GNM" + key for key in geometry.BROW_KEYS}
         assert service.created == default_inputs and service.prompts == 1
         initial = {p["id"] for p in service.received[-1]["parameterValues"]}
@@ -181,7 +206,7 @@ def check(app, w, screenshot=None):
         w.send.click()
         extended = w.direct
         assert not w.openxr.isEnabled()
-        until(lambda: extended.count >= 8 and extended.blended > 0)
+        check_stream(extended, 8)
         assert service.created == default_inputs | set(XR_PARAMS)
         payload = {p["id"]: p["value"] for p in service.received[-1]["parameterValues"]}
         assert all(0 <= payload[n] <= 1 for n in XR_PARAMS)
@@ -194,7 +219,7 @@ def check(app, w, screenshot=None):
             w.geo.setChecked(True)
             w.send.click()
             full = w.direct
-            until(lambda link=full: link.count >= 5 and link.blended > 0, 10)
+            check_stream(full, 5, 10)
             assert service.created == default_inputs | set(XR_PARAMS) | {
                 geometry.CHANNELS[i].param for i in selection
             }
@@ -227,6 +252,7 @@ def check(app, w, screenshot=None):
             "mock": True,
             "acknowledged": first.count,
             "interpolated": first.blended,
+            "synthetic_midpoint": True,
             "live_preview_flip": True,
             "openxr_inputs": len(XR_PARAMS),
             "geometry_inputs": len(geometry.STANDARD),
