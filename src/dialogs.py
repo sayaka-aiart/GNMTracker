@@ -9,22 +9,19 @@ from PySide6.QtCore import QSignalBlocker, Qt, QUrl
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
     QButtonGroup,
-    QCheckBox,
     QComboBox,
     QDialog,
     QFrame,
     QGridLayout,
     QHBoxLayout,
-    QLabel,
     QLineEdit,
-    QPushButton,
     QScrollArea,
-    QSlider,
     QSpinBox,
     QVBoxLayout,
     QWidget,
 )
 
+from .i18n import Button, CheckBox, Combo, Label, Slider, english, phrase, tr
 from . import geometry, openxr, vts_direct
 from .outputs import MAPPING, NAMES, Motion, Route
 from .paths import MODELS, ROOT
@@ -32,13 +29,13 @@ from .widgets import ChannelMeter
 
 
 def label(title, kind="sub"):
-    item = QLabel(title)
+    item = Label(title)
     item.setObjectName(kind)
     return item
 
 
 def button(title, kind="", callback=None):
-    b = QPushButton(title)
+    b = Button(title)
     b.setObjectName(kind)
     b.setCursor(Qt.CursorShape.PointingHandCursor)
     if callback:
@@ -60,7 +57,7 @@ def row(*items):
 
 
 def slider(low, high, value):
-    s = QSlider(Qt.Orientation.Horizontal)
+    s = Slider(Qt.Orientation.Horizontal)
     s.setRange(low, high)
     s.setValue(value)
     return s
@@ -76,7 +73,7 @@ def panel():
 
 
 def combo(items):
-    cb = QComboBox()
+    cb = Combo()
     cb.setMinimumContentsLength(4)
     cb.setSizeAdjustPolicy(
         QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
@@ -98,14 +95,14 @@ class OutputDialog(QDialog):
 
     def __init__(self, parent):
         super().__init__(parent)
-        self.setWindowTitle("送信先の設定")
+        self.setWindowTitle(tr("送信先の設定"))
         self.setMinimumWidth(510)
         box = QVBoxLayout(self)
         box.setContentsMargins(25, 24, 25, 24)
         box.setSpacing(14)
         box.addWidget(label("iFacialMocap 互換  /  UDP", "h2"))
         self.lines = []
-        self.second = QCheckBox("もう1つの受信アプリにも送る")
+        self.second = CheckBox("もう1つの受信アプリにも送る")
         for i, r in enumerate(parent.destinations):
             if i:
                 self.second.setChecked(parent.use_second)
@@ -188,7 +185,7 @@ class DirectEyesDialog(QDialog):
     def __init__(self, parent):
         super().__init__(parent)
         self.host = parent
-        self.setWindowTitle("VTube Studio  ·  直接接続の目元")
+        self.setWindowTitle(tr("VTube Studio  ·  直接接続の目元"))
         self.setMinimumWidth(490)
         box = QVBoxLayout(self)
         box.setContentsMargins(22, 20, 22, 20)
@@ -208,7 +205,7 @@ class DirectEyesDialog(QDialog):
         self.controls = {}
         for i, (key, title) in enumerate(self.TITLES.items()):
             control = slider(*vts_direct.EyeResponse.RANGES[key], getattr(parent.direct_eyes, key))
-            control.setAccessibleName(title)
+            control.setAccessibleName(tr(title))
             number = label("", "info")
             number.setMinimumWidth(50)
             number.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
@@ -265,7 +262,7 @@ class OrientationDialog(QDialog):
     def __init__(self, parent):
         super().__init__(parent)
         self.host = parent
-        self.setWindowTitle("VTube Studio  ·  直接接続の左右設定")
+        self.setWindowTitle(tr("VTube Studio  ·  直接接続の左右設定"))
         self.setMinimumWidth(520)
         box = QVBoxLayout(self)
         box.setContentsMargins(22, 20, 22, 20)
@@ -290,7 +287,7 @@ class OrientationDialog(QDialog):
         grid.addWidget(label("VTS 入力名", "micro"), 0, 1)
         self.checks = {}
         for i, (key, name, inputs) in enumerate(self.AXES, 1):
-            check = self.checks[key] = QCheckBox(name)
+            check = self.checks[key] = CheckBox(name)
             grid.addWidget(check, i, 0)
             grid.addWidget(label(inputs, "info"), i, 1)
         box.addWidget(self.individual)
@@ -317,8 +314,7 @@ class OrientationDialog(QDialog):
         preview = self.host.mirror.isChecked()
         output = self.host.profile.iphone_axes ^ self.host.orientation.mirror
         self.summary.setText(
-            f"プレビュー　{'鏡像' if preview else '元映像'}　　　"
-            f"VTS　{'鏡像' if output else '元映像'}"
+            phrase("プレビュー　{0}　　　VTS　{1}", '鏡像' if preview else '元映像', '鏡像' if output else '元映像')
         )
 
 
@@ -345,7 +341,7 @@ def direct_input_rows(keys, xr, available):
 class DirectInputsDialog(QDialog):
     def __init__(self, parent):
         super().__init__(parent)
-        self.setWindowTitle("VTube Studio  ·  直接接続の入力名")
+        self.setWindowTitle(tr("VTube Studio  ·  直接接続の入力名"))
         self.resize(720, 540)
         box = QVBoxLayout(self)
         box.setContentsMargins(22, 20, 22, 20)
@@ -363,7 +359,7 @@ class DirectInputsDialog(QDialog):
             "横視線の例　EyeRightX  →  ParamEyeBallX　　出力名はモデルにより異なります。"
         ))
         self.search = QLineEdit()
-        self.search.setPlaceholderText("動き・入力名で検索　例　横視線 / 頬 / EyeRightX")
+        self.search.setPlaceholderText(tr("動き・入力名で検索　例　横視線 / 頬 / EyeRightX"))
         self.search.setClearButtonEnabled(True)
         box.addWidget(self.search)
         scroll = QScrollArea()
@@ -384,7 +380,7 @@ class DirectInputsDialog(QDialog):
             for col, cell in enumerate(cells):
                 cell.setTextFormat(Qt.TextFormat.PlainText)
                 grid.addWidget(cell, i, col)
-            self.rows.append(((name + " " + tip).casefold(), cells))
+            self.rows.append((" ".join((name, tip, english(tip))).casefold(), cells))
         grid.setRowStretch(len(self.rows) + 1, 1)
         content = QWidget()
         content.setLayout(grid)
@@ -403,13 +399,13 @@ class DirectInputsDialog(QDialog):
             count += match
             for cell in cells:
                 cell.setVisible(match)
-        self.count.setText(f"{self.title}　{count} / {len(self.rows)}")
+        self.count.setText(phrase("{0}　{1} / {2}", self.title, count, len(self.rows)))
 
 
 class GainDialog(QDialog):
     def __init__(self, parent):
         super().__init__(parent)
-        self.setWindowTitle("表情ごとの調整")
+        self.setWindowTitle(tr("表情ごとの調整"))
         self.resize(884, 685)
         self.host = parent
         self.profile = parent.profile
@@ -447,7 +443,7 @@ class GainDialog(QDialog):
         outer.addLayout(row((self.search, 1), self.region))
         signs = []
         for i, axis in enumerate(["上下", "左右", "傾き"]):
-            check = QCheckBox(axis + "を反転")
+            check = CheckBox(phrase("{0}を反転", axis))
             check.setChecked(self.profile.signs[i] < 0)
             check.toggled.connect(lambda on, k=i: self.flip(k, on))
             signs.append(check)
@@ -455,13 +451,13 @@ class GainDialog(QDialog):
         self.signs.setLayout(row(label("頭の回転"), None, *signs))
         self.signs.layout().setContentsMargins(0, 0, 0, 0)
         outer.addWidget(self.signs)
-        self.iphone_axes = QCheckBox("左右を iPhone に合わせる")
+        self.iphone_axes = CheckBox("左右を iPhone に合わせる")
         self.iphone_axes.setToolTip(
             "顔の左右回転・傾き・位置と、両目・口・顎・左右の表情をまとめて反転します。"
             "カメラが鏡像の場合や従来のモデルで動きが逆になる場合はオフにしてください。"
             "プレビュー映像と OpenXR 計測値は変わりません。"
         )
-        self.expression_response = QCheckBox("目・眉・頬・口元を補正")
+        self.expression_response = CheckBox("目・眉・頬・口元を補正")
         self.expression_response.setToolTip(
             "正面を登録すると、両頬の小さな変化と唇の形から、頬の膨らみと口すぼめを区別します。"
             "両頬を登録済みの場合はその測定範囲を優先します。\n"
@@ -495,7 +491,7 @@ class GainDialog(QDialog):
         self.selection.layout().setContentsMargins(0, 0, 0, 0)
         self.selection.setEnabled(not parent.send.isChecked())
         self.selection.setToolTip(
-            "上限は65項目です。VTS登録後に選択を外しても登録済みの入力は残ります。"
+            tr("上限は65項目です。VTS登録後に選択を外しても登録済みの入力は残ります。")
         )
         outer.addWidget(self.selection)
         area = self.area = QScrollArea()
@@ -528,10 +524,10 @@ class GainDialog(QDialog):
             code = label(param, "micro")
             code.setContentsMargins(10, 0, 0, 0)
             code.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-            caption.setToolTip(name + "  /  " + (parent_name or "ARKit に該当なし"))
+            caption.setToolTip(phrase("{0}  /  {1}", name, parent_name or "ARKit に該当なし"))
             code.setToolTip("VTS の入力名（選択してコピーできます）")
             scale = slider(0, 300, round(100 * self.profile.xr_gains[i]))
-            scale.setAccessibleName(tip)
+            scale.setAccessibleName(tr(tip))
             val = label(f"{scale.value()}%", "info")
             val.setMinimumWidth(49)
             val.setAlignment(
@@ -542,12 +538,12 @@ class GainDialog(QDialog):
                 grid.addWidget(c, len(NAMES) + i, j)
             scale.valueChanged.connect(lambda v, k=i: self.xr_gain(k, v))
             self.xr_rows.append(item)
-            self.xr_search.append(" ".join((name, param, tip, parent_name)))
+            self.xr_search.append(" ".join((name, param, tip, english(tip), parent_name)))
         self.geo_rows, self.geo_search = [], []
         start = len(NAMES) + len(self.xr_rows)
         for i, c in enumerate(geometry.CHANNELS):
-            caption = QCheckBox(c.label + (" ＊" if c.tag == "実験" else ""))
-            caption.setToolTip(f"{c.region} / {c.tag}　正方向は{c.positive}\n{c.note}")
+            caption = CheckBox(phrase(c.label) + (" ＊" if c.tag == "実験" else ""))
+            caption.setToolTip(phrase("{0} / {1}　正方向は{2}\n{3}", c.region, c.tag, c.positive, c.note))
             caption.setChecked(c.key in parent.geometry_keys)
             caption.toggled.connect(lambda on, k=i: self.toggle_geo(k, on))
             scale = slider(0, 300, round(100 * self.profile.geometry_gains[i]))
@@ -560,7 +556,7 @@ class GainDialog(QDialog):
                 ),
                 signed=c.low < 0,
             )
-            meter.setAccessibleName(c.label)
+            meter.setAccessibleName(tr(c.label))
             code = label(c.param, "micro")
             code.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
             code.setToolTip(caption.toolTip())
@@ -572,9 +568,8 @@ class GainDialog(QDialog):
             for j, w in enumerate(item):
                 grid.addWidget(w, start + i, (0, 1, 3, 4, 5, 2)[j])
             self.geo_rows.append(item)
-            self.geo_search.append(
-                " ".join((c.label, c.param, c.region, c.tag, c.positive))
-            )
+            terms = (c.label, c.param, c.region, c.tag, c.positive)
+            self.geo_search.append(" ".join((*terms, *map(english, terms))))
         self.raw_rows, self.raw_search = [], []
         self.raw_names = json.loads(
             (MODELS / "mapper/metadata.json").read_text(encoding="utf8")
@@ -628,9 +623,9 @@ class GainDialog(QDialog):
         self.selection.setVisible(index == 2)
         self.reset_btn.setVisible(index != 3)
         self.search.setPlaceholderText(
-            "動き・VTS 入力名で絞り込み  例  舌 / lip / GNMXR"
+            tr("動き・VTS 入力名で絞り込み  例  舌 / lip / GNMXR"
             if index
-            else "名前で絞り込み  例  eyeBlink / mouth / jaw"
+            else "名前で絞り込み  例  eyeBlink / mouth / jaw")
         )
         self.hint.setText(
             "右端は VTS の入力名です。直接接続または併用で「OpenXR 差分」をオンにして送信します。"
@@ -638,12 +633,12 @@ class GainDialog(QDialog):
             else "メーターは出力値、スライダーは感度です。調整は即時反映されます。"
         )
         if index == 2:
-            self.search.setPlaceholderText("独自項目を検索　例　眉頭 / 舌 / LidTop")
+            self.search.setPlaceholderText(tr("独自項目を検索　例　眉頭 / 舌 / LidTop"))
             self.hint.setText(
                 "送信停止中に選択し、外部出力の「GNM 独自」をオンにします。数値は100倍表示。＊は実験項目。"
             )
         elif index == 3:
-            self.search.setPlaceholderText("OpenXR名 / ARKit名 / VTS入力名")
+            self.search.setPlaceholderText(tr("OpenXR名 / ARKit名 / VTS入力名"))
             self.hint.setText(
                 "左からOpenXR名、補正前の計測値（100倍）、ARKitの変換先、差分のVTS入力名。ここは表示専用です。"
             )
@@ -654,7 +649,7 @@ class GainDialog(QDialog):
 
     def filter(self, s):
         query = s.lower().strip()
-        group = self.region.currentText()
+        group = self.region.titles[self.region.currentIndex()]
         for index, (names, rows) in enumerate(
             (
                 (NAMES, self.rows),

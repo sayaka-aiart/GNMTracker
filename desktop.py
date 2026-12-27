@@ -60,6 +60,14 @@ def check(ui):
         assert w.comparison.table.rowCount() == 64
         assert not w.comparison.connected and not w.comparison.record_btn.isEnabled()
         assert w.comparison.training.isChecked()
+        w.language_button.click()
+        assert w.start.text() == "Start tracking"
+        assert w.comparison.table.horizontalHeaderItem(0).text() == "Channel"
+        assert json.loads(w.prefs.read_text(encoding="utf8"))["language"] == "en"
+        w.language_button.click()
+        assert w.start.text() == "トラッキング開始"
+        assert w.comparison.table.horizontalHeaderItem(0).text() == "項目"
+        report["ui_language"] = "Japanese / English switch and save passed"
         w.comparison.close()
         report["comparison"] = "64 channels, offline at startup"
         mapper_ui = importlib.import_module("src.mapper_ui")
@@ -160,7 +168,8 @@ def run():
 
             ctypes.windll.user32.MessageBoxW(
                 None,
-                "起動できませんでした。\nログ  " + str(LOG / "startup-v052.log"),
+                "起動できませんでした。 / GNM Tracker could not start.\n"
+                "ログ / Log  " + str(LOG / "startup-v052.log"),
                 "GNM Tracker",
                 16,
             )

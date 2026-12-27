@@ -7,15 +7,16 @@ from typing import ClassVar
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QApplication,
-    QCheckBox,
     QDialog,
     QGridLayout,
     QLineEdit,
     QVBoxLayout,
 )
 
+from . import geometry
+from .i18n import CheckBox, phrase, tr
 from .dialogs import button, combo, label, port, row, slider
-from .vmc import VPOYO_SHARED, VPOYO_TONGUE, Settings, Stream
+from .vmc import OPPOSITE, VPOYO_SHARED, VPOYO_TONGUE, Settings, Stream
 
 
 class VmcDialog(QDialog):
@@ -38,7 +39,7 @@ class VmcDialog(QDialog):
             "blend": "表情だけ",
             "off": "送らない",
         }),
-        "basis": ("左右", {
+        "basis": ("出力の左右", {
             "preview": "プレビューに合わせる",
             "source": "本人と同じ側を動かす",
             "mirror": "鏡のように動かす",
@@ -48,16 +49,16 @@ class VmcDialog(QDialog):
     def __init__(self, parent):
         super().__init__(parent)
         self.main = parent
-        self.setWindowTitle("VMC  ·  送信の設定")
+        self.setWindowTitle(tr("VMC  ·  送信の設定"))
         self.setMinimumWidth(540)
         box = QVBoxLayout(self)
         box.setContentsMargins(25, 24, 25, 24)
         box.setSpacing(13)
         box.addWidget(label("VMC Protocol  /  UDP", "h2"))
         self.address = QLineEdit()
-        self.address.setAccessibleName("送信先の IPv4")
+        self.address.setAccessibleName(tr("送信先の IPv4"))
         self.port = port(Settings.port)
-        self.port.setAccessibleName("送信先のポート")
+        self.port.setAccessibleName(tr("送信先のポート"))
         grid = QGridLayout()
         grid.setHorizontalSpacing(16)
         grid.setVerticalSpacing(11)
@@ -73,13 +74,13 @@ class VmcDialog(QDialog):
             grid.addWidget(label(title), i, 0)
             grid.addWidget(cb, i, 1)
         self.scale = slider(*Settings.EYE_SCALE, Settings.eye_scale)
-        self.scale.setAccessibleName("目の骨の動き")
+        self.scale.setAccessibleName(tr("目の骨の動き"))
         self.number = label("", "info")
         self.number.setMinimumWidth(44)
         grid.addWidget(label("目の骨の動き"), len(self.TITLES) + 1, 0)
         grid.addLayout(row((self.scale, 1), self.number), len(self.TITLES) + 1, 1)
         box.addLayout(grid)
-        self.extras = QCheckBox("口角・口・頬・顎の追加 14 項目も送る")
+        self.extras = CheckBox("口角・口・頬・顎の追加 14 項目も送る")
         self.extras.setToolTip("モデルに同じ名前の表情（カスタム Expression / BlendShapeClip）が必要です。")
         self.count = label("", "sub")
         box.addLayout(row(self.extras, None, self.count, button("項目名をコピー", "link", self.copy)))
@@ -92,7 +93,7 @@ class VmcDialog(QDialog):
         self.note.setWordWrap(True)
         box.addWidget(self.note)
         self.vpoyo_note = label(
-            "VPOYO で VMC 入力を選び、「表情の割り当てを編集」で次の4項目を設定します。\n"
+            phrase("VPOYO で VMC 入力を選び、「表情の割り当てを編集」で次の4項目を設定します。\n")
             + "\n".join(f"{key}   →   {target}" for key, target in VPOYO_TONGUE.items())
             + "\ntongueOut は自動。舌の変換には「OpenXR 差分」のチェックは不要です。\n"
             "えくぼと唇の巻き込みは舌専用になります。通常の送信に戻すときは4項目を自動に戻します。",
@@ -102,7 +103,7 @@ class VmcDialog(QDialog):
         self.vpoyo_note.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         box.addWidget(self.vpoyo_note)
         self.shared_note = label(
-            "VPOYO 1.1 の「表情の割り当てを編集」で、次の8項目を設定します。\n"
+            phrase("VPOYO 1.1 の「表情の割り当てを編集」で、次の8項目を設定します。\n")
             + "\n".join(f"{field}   →   {target}" for _, field, target in VPOYO_SHARED)
             + "\n視線は両目共通です。まばたきは左右別々に動きます。\n"
             "舌出し・左右のえくぼ・上下の唇の巻き込みは「自動」に戻してください。\n"
@@ -158,12 +159,19 @@ class VmcDialog(QDialog):
         self.shared_note.setVisible(mode == "vpoyo_shared")
         self.scale.setEnabled(self.choices["eyes"].currentData() in ("both", "bones"))
         self.number.setText(f"{self.scale.value()}%")
-        self.count.setText(f"表情 {len(self.catalog())} 項目")
+        self.count.setText(phrase("表情 {0} 項目", len(self.catalog())))
         self.warning.setText("")
 
     def copy(self):
+        lines = []
+        for name, tip in self.catalog():
+            channel = geometry.BY_PARAM.get(name.removesuffix(OPPOSITE))
+            if channel:
+                direction = "反対方向" if name.endswith(OPPOSITE) else channel.positive
+                tip = phrase("{0}（{1}）", channel.label, direction)
+            lines.append(f"{name}\t{tr(tip)}")
         QApplication.clipboard().setText(
-            "\n".join(f"{name}\t{tip}" for name, tip in self.catalog())
+            "\n".join(lines)
         )
         self.count.setText("コピーしました")
 

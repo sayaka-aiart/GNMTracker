@@ -1,12 +1,18 @@
-GNM Tracker  0.52.1  ｜  Windows 11  /  NVIDIA GPU 向け試作版
+GNM Tracker  0.52.2  ｜  Windows 11  /  NVIDIA GPU 向け試作版
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+■ 表示言語
+
+画面右上の「English」を押すと英語に切り替わります。「日本語」で元に戻ります。
+追跡中や送信中でも切り替えられます。選択した言語は次回起動時にも使われます。
+インストーラーと初回セットアップの案内は日本語です。
 
 EXE版・ZIP版とも、必要なDLLが不足している場合はMicrosoftからVisual C++ x64を取得します。
 管理者の承認を求められたら発行元を確認してください。再起動の案内が出た場合は再起動後にアプリを開きます。
 
 ■ インストーラー版を使うとき
 
-GNMTracker-0.52.1-Setup-x64.exe を開き、GPUの確認結果と利用条件をご確認ください。
+GNMTracker-0.52.2-Setup-x64.exe を開き、GPUの確認結果と利用条件をご確認ください。
 インストール先とデスクトップのショートカットの有無を選び、「インストール」を押します。
 初回はGoogle GNM・YuNetのモデルと変換用ソフトなどを取得し、このPC用のGPUエンジンを作成します。
 通信は合計約6 GBです。システムドライブに20 GB以上の空きを推奨します。動作確認が終わるまでお待ちください。
@@ -17,7 +23,7 @@ GNMTracker-0.52.1-Setup-x64.exe を開き、GPUの確認結果と利用条件を
 
 ■ Windows版ZIPを初めて開くとき
 
-GitHub の Releases で Assets を開き、GNMTracker-0.52.1-Windows-x64.zip を選んでください。
+GitHub の Releases で Assets を開き、GNMTracker-0.52.2-Windows-x64.zip を選んでください。
 Source code (zip) は開発用のソース一式です。実行ファイルは Windows-x64.zip に入っています。
 フォルダー一式を新しい書き込み可能な場所に展開し、GNMTracker.exe を起動します。
 「いいえ」で RUNTIME.md を開き、各提供元の条件を確認できます。「はい」で初回セットアップを開始します。

@@ -21,11 +21,11 @@ Googleのモデルは `v4_0` 配下から取得します。取得時点のチェ
 
 ## Windows版の配布範囲
 
-公開用の `GNMTracker-0.52.1-Windows-x64.zip` は独自ランチャーとソース、Pythonアプリ、GNM・GNM Liveの必要なコード、合成デモ動画4本、取得先を特定する情報・検証用のSHA-256、ライセンス原文を含みます。配布する独自Mapperは自作の表情推定用の重みと推論設定です。学習用の収録データ、GoogleのGNM Head、Expression Mapper、GLR、GMR、OpenCVのYuNetの各モデルや変換済みONNXは含みません。初回セットアップ中に各提供元からモデルを取得し、利用者のPCでHeadの抽出と混合精度への変換を行います。
+公開用の `GNMTracker-0.52.2-Windows-x64.zip` は独自ランチャーとソース、Pythonアプリ、GNM・GNM Liveの必要なコード、合成デモ動画4本、取得先を特定する情報・検証用のSHA-256、ライセンス原文を含みます。配布する独自Mapperは自作の表情推定用の重みと推論設定です。学習用の収録データ、GoogleのGNM Head、Expression Mapper、GLR、GMR、OpenCVのYuNetの各モデルや変換済みONNXは含みません。初回セットアップ中に各提供元からモデルを取得し、利用者のPCでHeadの抽出と混合精度への変換を行います。
 
 Microsoft Visual C++ Redistributable x64 は同梱しません。DLL不足時は、[Microsoftの配布元](https://learn.microsoft.com/ja-jp/cpp/windows/latest-supported-vc-redist?view=msvc-170) からバージョン14.52.37025.0を取得し、同社のインストーラーで導入します。取得先とSHA-256は `packaging/Launcher.cs` にあります。
 
-専用インストーラー `GNMTracker-0.52.1-Setup-x64.exe` は、このZIPの内容とGPUの確認・進捗表示用の補助プログラムを [Inno Setup](https://jrsoftware.org/inno-setup) でまとめたものです。Inno Setup は Jordan Russell と Martijn Laan らの著作物です。
+専用インストーラー `GNMTracker-0.52.2-Setup-x64.exe` は、このZIPの内容とGPUの確認・進捗表示用の補助プログラムを [Inno Setup](https://jrsoftware.org/inno-setup) でまとめたものです。Inno Setup は Jordan Russell と Martijn Laan らの著作物です。
 
 **NVIDIA製バイナリ、Qt、Python、PyAV・FFmpeg、その他のPython依存パッケージ、生成済みTensorRTエンジンはインストーラーと公開ZIPには含みません。** ライブラリは利用者の操作で配布元から取得します。エンジンはローカルで生成します。[利用条件と差し替え手順](RUNTIME.md)、[実行用パッケージ](packaging/runtime.txt)、[変換用パッケージ](packaging/converter.lock)、[モデル照合値](packaging/models.lock)を参照してください。
 

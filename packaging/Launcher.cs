@@ -10,11 +10,11 @@ using System.Windows.Forms;
 
 [assembly: AssemblyTitle("GNM Tracker")]
 [assembly: AssemblyProduct("GNM Tracker")]
-[assembly: AssemblyVersion("0.52.1.0")]
+[assembly: AssemblyVersion("0.52.2.0")]
 
 internal static class Launcher
 {
-    const string Title = "GNM Tracker 0.52.1";
+    const string Title = "GNM Tracker 0.52.2";
     const string PythonUrl = "https://www.python.org/ftp/python/3.12.10/python-3.12.10-embed-amd64.zip";
     const string PythonHash = "4ACBED6DD1C744B0376E3B1CF57CE906F9DC9E95E68824584C8099A63025A3C3";
 

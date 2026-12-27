@@ -11,7 +11,6 @@ from PySide6.QtCore import QPointF, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import (
     QAbstractItemView,
-    QCheckBox,
     QDialog,
     QFileDialog,
     QHeaderView,
@@ -25,6 +24,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from .i18n import CheckBox, Localized, SpinBox, joined, literal, phrase, tr
 from .comparison import (
     ANGLE,
     GAP,
@@ -99,14 +99,14 @@ for suffix, side in (("Left", "左"), ("Right", "右")):
         ("mouthUpperUp", "上唇を上げる"),
         ("noseSneer", "鼻にしわ"),
     ):
-        LABELS[key + suffix] = title + "・" + side
+        LABELS[key + suffix] = phrase("{0}・{1}", title, side)
 for stem, title in (
     ("position", "頭の位置"),
     ("rightEye", "右目の角度"),
     ("leftEye", "左目の角度"),
 ):
     for axis in "XYZ":
-        LABELS[stem + axis] = title + " " + axis
+        LABELS[stem + axis] = phrase("{0} {1}", title, axis)
 
 
 def fmt(value, channel, signed=False):
@@ -116,7 +116,7 @@ def fmt(value, channel, signed=False):
     return f"{value:+.{digits}f}" if signed else f"{value:.{digits}f}"
 
 
-class Waveform(QWidget):
+class Waveform(Localized, QWidget):
     seek = Signal(float)
 
     def __init__(self):
@@ -151,7 +151,7 @@ class Waveform(QWidget):
         p.setBrush(Qt.BrushStyle.NoBrush)
         if c is None or not (len(c.web) or len(c.record.phone.t)):
             p.setPen(QColor("#aaaaaa"))
-            p.drawText(box, Qt.AlignmentFlag.AlignCenter, "接続後に波形を表示します")
+            p.drawText(box, Qt.AlignmentFlag.AlignCenter, tr("接続後に波形を表示します"))
             return
         rec = c.record
         dt = max(0.1, rec.end - rec.start)
@@ -227,7 +227,6 @@ class CompareDialog(QDialog):
     def __init__(self, parent):
         super().__init__(parent)
         self.main = parent
-        self.setWindowTitle("iPhone 比較  •  GNM Tracker")
         self.resize(1090, 744)
         self.setMinimumSize(982, 678)
         self.receiver = None
@@ -269,7 +268,6 @@ class CompareDialog(QDialog):
             )
         )
         self.ip = QLineEdit()
-        self.ip.setPlaceholderText("例  192.168.1.25")
         self.ip.setFixedWidth(173)
         self.ip.setMaxLength(15)
         self.connect_btn = button("接続", "send", self.toggle_connection)
@@ -293,9 +291,6 @@ class CompareDialog(QDialog):
         l.addLayout(row(label("計測値", "h2"), self.expression_score, None, self.group))
         self.table = QTableWidget(len(ORDER), 7)
         table = self.table
-        table.setHorizontalHeaderLabels(
-            ["項目", "Web", "iPhone", "差", "平均絶対差", "相関 r", "組数"]
-        )
         table.setStyleSheet("""
           QTableWidget {background:#000000; border:0; outline:0; alternate-background-color:#101010;}
           QTableWidget::item {padding:2px 4px; font:13px 'Segoe UI'; border:0;}
@@ -326,7 +321,6 @@ class CompareDialog(QDialog):
                     )
                 if col in (1, 2):
                     item.setForeground(QColor(WEB if col == 1 else PHONE))
-                item.setToolTip(LABELS[key] + "  /  " + key)
                 table.setItem(i, col, item)
         table.selectRow(0)
         l.addWidget(table, 1)
@@ -362,7 +356,7 @@ class CompareDialog(QDialog):
         sync_card, s = panel()
         s.setSpacing(7)
         right.addWidget(sync_card)
-        self.shift = QSpinBox()
+        self.shift = SpinBox()
         self.shift.setRange(-MAX_LAG_MS, MAX_LAG_MS)
         self.shift.setSuffix(" ms")
         self.shift.setButtonSymbols(QSpinBox.ButtonSymbols.NoButtons)
@@ -378,10 +372,10 @@ class CompareDialog(QDialog):
         s.addLayout(row(self.delay_title, None, self.zero, self.auto))
         s.addLayout(row((self.slider, 1), self.shift))
         self.direction = label("補正なし  ·  正の値は Web が遅い場合")
-        self.center = QCheckBox("頭と眼球を最初の対応フレームでゼロ合わせ")
+        self.center = CheckBox("頭と眼球を最初の対応フレームでゼロ合わせ")
         self.center.setToolTip("記録終了後に有効。眼球の角度にはこちらを優先します。表情52項目は変わりません。")
         s.addWidget(self.direction)
-        self.gaze = QCheckBox("冒頭3秒で水平視線を補正")
+        self.gaze = CheckBox("冒頭3秒で水平視線を補正")
         self.gaze.setChecked(True)
         self.gaze.setToolTip(
             "比較を始めたら正面の一点を見てください。iPhone側の左右の視線と眼球Yを補正します。\n"
@@ -413,7 +407,7 @@ class CompareDialog(QDialog):
         self.record_btn = button("比較を開始", "primary", self.record)
         self.record_btn.setMinimumWidth(144)
         self.resume = button("ライブに戻る", "", self.live)
-        self.training = QCheckBox("学習用データも保存")
+        self.training = CheckBox("学習用データも保存")
         self.training.setChecked(True)
         self.training.setToolTip(
             "比較中のGNM表情係数383個と同期したiPhoneの52項目を、保存時にNPZに書き出します。"
@@ -451,13 +445,26 @@ class CompareDialog(QDialog):
         for b in self.findChildren(type(self.auto)):
             b.setAutoDefault(False)
             b.setDefault(False)
+        self.translate_table()
         self.set_result(None)
+
+    def translate_table(self):
+        self.setWindowTitle(tr("iPhone 比較  •  GNM Tracker"))
+        self.ip.setPlaceholderText(tr("例  192.168.1.25"))
+        headers = ("項目", "Web", "iPhone", "差", "平均絶対差", "相関 r", "組数")
+        self.table.setHorizontalHeaderLabels([tr(title) for title in headers])
+        for row_index, channel in enumerate(ORDER):
+            key = FIELDS[channel]
+            tip = tr(LABELS[key]) + "  /  " + key
+            for col in range(self.table.columnCount()):
+                self.table.item(row_index, col).setToolTip(tip)
+        self.plot.update()
 
     def help(self):
         QMessageBox.information(
             self,
-            "iPhone と比較する手順",
-            "1. WebカメラとiPhoneのレンズを同じ高さに近づけ、顔全体が映るようにします。"
+            tr("iPhone と比較する手順"),
+            tr("1. WebカメラとiPhoneのレンズを同じ高さに近づけ、顔全体が映るようにします。"
             "両方で正面・無表情の基準を合わせてください。\n\n"
             "2. メイン画面でトラッキングを開始します。外部送信は不要です。"
             "iFacialMocap を開き、表示された iPhone のIPを入力して「接続」を押します。"
@@ -474,7 +481,7 @@ class CompareDialog(QDialog):
             "追跡を止めて「独自Mapper」→「個人用Mapper」で記録を追加し、「学習して保存」を押します。\n\n"
             "相関 r は動き方の近さ、平均絶対差は値の開きです。未検出や欠けた数値は集計しません。"
             "頬はWeb側の強い方で比較し、左右別の数値もwebcam.csvに保存できます。"
-            "比較の基準には、補間前のWebの解析完了時刻とiPhoneの受信時刻を使います。",
+            "比較の基準には、補間前のWebの解析完了時刻とiPhoneの受信時刻を使います。"),
         )
 
     def showEvent(self, event):
@@ -544,21 +551,21 @@ class CompareDialog(QDialog):
         retry = receiver.retry
         if retry is not None and retry.issue == "busy":
             owner = retry.owner
-            label = f"{owner} が使用中" if owner else "他のアプリが使用中"
+            label = phrase("{0} が使用中", literal(owner)) if owner else "他のアプリが使用中"
             return (
                 "ポート使用中",
-                f"UDP {PORT} は{label}です。受信を止めると自動で接続します。",
+                phrase("UDP {0} は{1}です。受信を止めると自動で接続します。", PORT, label),
             )
         if retry is not None and retry.issue == "denied":
             return (
                 "受信不可",
-                f"UDP {PORT} を開けません。使用中のアプリや受信権限を確認してください。自動再試行中です。",
+                phrase("UDP {0} を開けません。使用中のアプリや受信権限を確認してください。自動再試行中です。", PORT),
             )
         if retry is not None and retry.issue == "network":
             code = f"（{retry.code}）" if retry.code else ""
             return (
                 "通信エラー",
-                f"ネットワークを確認してください{code}。自動再試行中です。",
+                phrase("ネットワークを確認してください{0}。自動再試行中です。", code),
             )
         bad = receiver.last_invalid
         if bad is not None and now - bad < STALE_AFTER:
@@ -570,10 +577,10 @@ class CompareDialog(QDialog):
             return "受信待ち", "iPhone の送信が止まっています。自動で再接続します。"
         first = receiver.last_valid is None
         stage = "接続中" if first else "再接続中"
-        hint = "iPhone の応答を待っています。" if first else "通信が途切れました。"
+        hint = phrase("iPhone の応答を待っています。" if first else "通信が途切れました。")
         if retry.attempts >= 3:
             hint += "IP と同じ LAN への接続を確認してください。"
-        return stage, f"{hint}接続要求を送信（{retry.attempts} 回目）。自動再試行中です。"
+        return stage, phrase("{0}接続要求を送信（{1} 回目）。自動再試行中です。", hint, retry.attempts)
 
     def update_controls(self):
         recording = self.started is not None
@@ -614,7 +621,7 @@ class CompareDialog(QDialog):
         if self.receiver.error:
             message = self.receiver.error
             self.disconnect_phone()
-            self.status.setText("受信エラー。再接続してください。" + message[:70])
+            self.status.setText(phrase("受信エラー。再接続してください。") + message[:70])
             return
         start = max(self.connected_at, now - 10)
         if self.started is not None:
@@ -623,7 +630,7 @@ class CompareDialog(QDialog):
                 self.finish()
                 return
             self.state.setText(
-                f"数値を記録中    {elapsed:.1f} / {self.until - self.started:.0f} 秒"
+                phrase("数値を記録中    {0} / {1} 秒", f"{elapsed:.1f}", f"{self.until - self.started:.0f}")
             )
             start = max(self.started, start)
         rec = self.store.read(start if not self.frozen else now - 1.5, now)
@@ -636,14 +643,14 @@ class CompareDialog(QDialog):
             fps = rec.phone.fps(now)
             self.phone_status.setText(f"iPhone  {fps:.1f} fps" if fps else "iPhone  受信中")
             self.status.setText(
-                f"受信中   PC  {self.receiver.local}   /   UDP 49983"
+                phrase("受信中   PC  {0}   /   UDP 49983", self.receiver.local)
                 + ("   ·   メイン画面でトラッキングを開始してください。" if not worker else "")
-                + (f"   ·   自動復帰 {recovered} 回" if recovered else "")
-                + (f"   ·   読み取り不可 {invalid} 件" if invalid else "")
+                + (phrase("   ·   自動復帰 {0} 回", recovered) if recovered else "")
+                + (phrase("   ·   読み取り不可 {0} 件", invalid) if invalid else "")
             )
         else:
             stage, message = self._waiting(now)
-            self.phone_status.setText(f"iPhone  {stage}")
+            self.phone_status.setText(phrase("iPhone  {0}", stage))
             self.status.setText(message)
         if self.frozen is None:
             self.set_result(self.compare(rec))
@@ -715,7 +722,7 @@ class CompareDialog(QDialog):
             else "グラフをクリックして数値を確認できます。"
         )
         self.note.setText(
-            f"Web {len(rec.web.t):,} 枚   /   iPhone {len(rec.phone.t):,} 件　"
+            phrase("Web {0} 枚   /   iPhone {1} 件　", f"{len(rec.web.t):,}", f"{len(rec.phone.t):,}")
             + message
             + "ライブに戻る前に CSV を保存してください。"
         )
@@ -741,7 +748,7 @@ class CompareDialog(QDialog):
         except ValueError as exc:
             self.estimate = None
             self.sync_hint.setToolTip("")
-            self.sync_hint.setText(str(exc) + " 現在の補正値を維持します。")
+            self.sync_hint.setText(phrase("{0}", str(exc)) + " 現在の補正値を維持します。")
             return
         self.estimate = estimate
         self.shift.setValue(estimate.lag)
@@ -751,15 +758,18 @@ class CompareDialog(QDialog):
         e = self.estimate
         if e:
             self.sync_hint.setText(
-                f"自動推定 {e.lag:+d} ms   ·   波形の相関 {e.score:.2f}   ·   {len(e.channels)} 項目"
+                phrase(
+                    "自動推定 {0} ms   ·   波形の相関 {1}   ·   {2} 項目",
+                    f"{e.lag:+d}", f"{e.score:.2f}", len(e.channels),
+                )
                 + ("（手動調整中）" if e.lag != self.shift.value() else "")
             )
-            self.sync_hint.setToolTip("同期に使った項目　" + "、".join(e.channels))
+            self.sync_hint.setToolTip("同期に使った項目　" + joined("、", e.channels))
 
     def adjust(self, ms):
         self.slider.setValue(ms)
         self.direction.setText(
-            f"{'Web の解析完了' if ms > 0 else 'iPhone の受信'} が {abs(ms)} ms 遅い設定"
+            phrase("{0} が {1} ms 遅い設定", 'Web の解析完了' if ms > 0 else 'iPhone の受信', abs(ms))
             if ms
             else "補正なし  ·  正の値は Web が遅い場合"
         )
@@ -800,7 +810,7 @@ class CompareDialog(QDialog):
     def save(self):
         if not self.frozen:
             return
-        folder = QFileDialog.getExistingDirectory(self, "保存先に比較用フォルダーを新規作成します")
+        folder = QFileDialog.getExistingDirectory(self, tr("保存先に比較用フォルダーを新規作成します"))
         if not folder:
             return
         try:
@@ -812,12 +822,12 @@ class CompareDialog(QDialog):
             if self.training.isChecked():
                 meta = json.loads((path / "comparison.json").read_text(encoding="utf8"))
                 pairs = meta["mapper_training"]["pairs"]
-                message = (f"CSVと学習用の {pairs:,} 組を保存しました" if pairs else
+                message = (phrase("CSVと学習用の {0} 組を保存しました", f"{pairs:,}") if pairs else
                            "CSVのみ保存しました。同期できる表情係数とiPhone値がありません")
         except OSError as exc:
-            self.note.setText("保存できませんでした。保存先をご確認ください。" + str(exc)[:90])
+            self.note.setText(phrase("保存できませんでした。保存先をご確認ください。") + str(exc)[:90])
             return
-        self.note.setText(message + "　" + str(path))
+        self.note.setText(phrase("{0}　{1}", message, literal(str(path))))
         self.note.setToolTip(str(path))
 
     def filter_rows(self, index):
@@ -858,8 +868,10 @@ class CompareDialog(QDialog):
         if gaze.status == "pending":
             seconds = int(np.ceil(self.started + WINDOW - result.record.end))
             self.target.setText(
-                'この点を見てください<br><span style="font-size:26px;color:#59e2c8;">●</span>'
-                f'<br>残り {seconds} 秒'
+                phrase(
+                    "この点を見てください<br><span style=\"font-size:26px;color:#59e2c8;\">●</span><br>残り {0} 秒",
+                    seconds,
+                )
             )
             self.target.move(self.rect().center() - self.target.rect().center())
             self.target.show()
@@ -872,9 +884,9 @@ class CompareDialog(QDialog):
         )
         if gaze.applied:
             rotation = "" if result.center else f"{gaze.degrees:+.1f}°  /  "
-            self.gaze_status.setText(f"適用　{rotation}{gaze.points:+.1f} pt")
+            self.gaze_status.setText(phrase("適用　{0}{1} pt", rotation, f"{gaze.points:+.1f}"))
             self.gaze_status.setToolTip(
-                f"冒頭の {gaze.pairs} 組で補正。集計と学習には3秒以降のデータを使います。"
+                phrase("冒頭の {0} 組で補正。集計と学習には3秒以降のデータを使います。", gaze.pairs)
             )
         else:
             self.gaze_status.setText({
@@ -890,7 +902,7 @@ class CompareDialog(QDialog):
             self.gaze_status.setToolTip(
                 "「左右を iPhone に合わせる」をオンにしてください。" if gaze.status == "axes"
                 else "独自Mapperの試験出力を解除してください。" if gaze.status == "trial"
-                else self.gaze.toolTip()
+                else self.gaze.source_tip
             )
         self.expression_score.clear()
         self.expression_score.setToolTip("")
@@ -898,15 +910,14 @@ class CompareDialog(QDialog):
             score = result.expression_score
             r = score["pooled_pearson_r"]
             value = "—" if r is None else f"{r:.3f}"
-            self.expression_score.setText(f"表情{score['channels']}項目　全体相関 {value}")
+            self.expression_score.setText(phrase("表情{0}項目　全体相関 {1}", score['channels'], value))
             before = result.uncorrected_score["pooled_pearson_r"]
             detail = ""
             if gaze.applied:
                 raw = "—" if before is None else f"{before:.3f}"
-                detail = f"冒頭3秒を除いた同じ区間で、水平視線の補正前 {raw} → 補正後 {value}\n"
+                detail = phrase("冒頭3秒を除いた同じ区間で、水平視線の補正前 {0} → 補正後 {1}\n", raw, value)
             self.expression_score.setToolTip(
-                detail + f"全項目がそろった {score['complete_pairs']:,} 組の値をまとめた相関です。\n"
-                "除外項目　" + "、".join(score["excluded"]) + "\n"
+                detail + phrase("全項目がそろった {0} 組の値をまとめた相関です。\n除外項目　", f"{score['complete_pairs']:,}") + joined("、", score["excluded"]) + "\n"
                 "表の絞り込みには影響されません。時差を調整すると再計算します。"
             )
         self.display()
@@ -922,7 +933,7 @@ class CompareDialog(QDialog):
             if self.frozen:
                 self.plot.cursor = self.scrub.value() / 10000
                 t = rec.start + (rec.end - rec.start) * self.plot.cursor
-                self.clock.setText(f"{t - rec.start:.2f} 秒")
+                self.clock.setText(phrase("{0} 秒", f"{t - rec.start:.2f}"))
             else:
                 t = rec.end
                 if len(rec.phone.t) and t - rec.phone.t[-1] < 0.45:

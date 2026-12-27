@@ -20,6 +20,7 @@ VENDORS = {
 FILES = (
     *package.PUBLIC_FILES, "desktop.py", "tools/download.py", "tools/build.py", "tools/convert_large.py",
     "src/tracker.py", "src/tongue.py", "src/vmc.py", "src/vmc_ui.py",
+    "src/i18n.py", "src/english.py",
     "tools/finish_conversion.py", "tools/pack_head.py",
     "packaging/Launcher.cs", "packaging/setup_runtime.py", "packaging/windows.lock",
     "packaging/runtime.txt", "packaging/models.lock", "packaging/converter.lock",

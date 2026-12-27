@@ -22,7 +22,7 @@ LOCK = ROOT / "packaging/windows.lock"
 MODEL_LOCK = ROOT / "packaging/models.lock"
 CONVERTER_LOCK = ROOT / "packaging/converter.lock"
 BUILDER_LOCK = ROOT / "packaging/builders.lock"
-VERSION = "0.52.1"
+VERSION = "0.52.2"
 KEYS = ("edge", "gmr", "gmr_stream", "large")
 
 

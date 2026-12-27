@@ -69,7 +69,7 @@ Additional checks after the full setup:
 .\.venv\Scripts\python.exe tools/package.py
 ```
 
-`dist/GNMTracker-0.52.1-Windows-x64.zip` と `.zip.sha256` が出力されます。既存のインストール済みフォルダーは参照しません。新しいフォルダーへ展開して起動し、初回セットアップと `GNMTracker.exe --self-test` の終了コード0を確認します。[ランタイムの取得とライセンス](../RUNTIME.md)を参照してください。
+`dist/GNMTracker-0.52.2-Windows-x64.zip` と `.zip.sha256` が出力されます。既存のインストール済みフォルダーは参照しません。新しいフォルダーへ展開して起動し、初回セットアップと `GNMTracker.exe --self-test` の終了コード0を確認します。[ランタイムの取得とライセンス](../RUNTIME.md)を参照してください。
 
 ### インストーラーのビルド / Windows installer
 
@@ -79,7 +79,7 @@ Additional checks after the full setup:
 .\.venv\Scripts\python.exe tools/build_installer.py
 ```
 
-`dist/GNMTracker-0.52.1-Setup-x64.exe` と `.exe.sha256` が出力されます。ビルドはZIPのハッシュと内容を検査し、専用の一時フォルダーに展開します。実行済みのアプリフォルダーは取り込みません。実行ファイルはコード署名していません。
+`dist/GNMTracker-0.52.2-Setup-x64.exe` と `.exe.sha256` が出力されます。ビルドはZIPのハッシュと内容を検査し、専用の一時フォルダーに展開します。実行済みのアプリフォルダーは取り込みません。実行ファイルはコード署名していません。
 
 - [TensorRT 10系の対応表](https://docs.nvidia.com/deeplearning/tensorrt/10.x.x/getting-started/support-matrix.html)と[CUDA互換性](https://docs.nvidia.com/deploy/cuda-compatibility/latest/minor-version-compatibility.html)を参照し、CUDAデバイス0のCompute Capability 7.5以上とドライバーのCUDA 13以上の対応を確認します。個別のGPU・ドライバーの組み合わせはエンジン作成と動作確認で判定します。
 - EXE版・ZIP版ともに、Pythonの準備前にVisual C++ x64のDLLを確認します。不足時のみMicrosoft配布のパッケージをSHA-256で検証し、管理者の承認を求めます。記録は `runtime/vc-runtime.log` に残ります。長いパスを含む変換用ライブラリの展開と削除にはWindowsの拡張パスを使います。
@@ -93,7 +93,7 @@ For distribution use only the original setup EXE or untouched Windows ZIP. Never
 ```powershell
 .\.venv\Scripts\python.exe tools/build_host.py
 .\.venv\Scripts\python.exe tools/package.py --local-only
-.\dist\GNMTracker-0.52.1\GNMTracker.exe --self-test
+.\dist\GNMTracker-0.52.2\GNMTracker.exe --self-test
 ```
 
 ステップ2が必要です。ローカル版は `dist/_shared/runtime/` と `dist/_shared/models/` に内容のハッシュごとに1セットずつ保存します。各アプリには `shared.json` で参照先を記録します。別ドライブに移す場合はアプリと同じ階層に `_shared` も移します。開発用フォルダーは第三者に配布しないでください。0.38の旧フォルダーが残っている場合、完全一致する大容量ファイルは可能なときにハードリンクで再利用します。共有ファイルの直接編集は避けてください。

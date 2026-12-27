@@ -7,6 +7,7 @@ from PySide6.QtGui import QIcon, QPainter, QPixmap
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import QFrame, QLabel, QSizePolicy, QVBoxLayout
 
+from .i18n import Label, phrase
 from .dialogs import button, label, row
 
 PATHS = {
@@ -80,7 +81,7 @@ def section(number, title, *buttons):
     return box
 
 
-class Reading(QLabel):
+class Reading(Label):
     """Two-line measurement. Keep the label and value together for assistive readers."""
 
     def __init__(self, title, unit):
@@ -96,5 +97,6 @@ class Reading(QLabel):
 
     def show_value(self, value="—", title=None):
         self.setText(
-            f'{title or self.title}<br><span style="font-family:Bahnschrift; font-size:21px; color:#fff;">{value}</span> {self.unit}'
+            phrase('{0}<br><span style="font-family:Bahnschrift; font-size:21px; color:#fff;">{1}</span> {2}',
+                   title or self.title, value, self.unit)
         )

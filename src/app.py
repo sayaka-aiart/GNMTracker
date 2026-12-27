@@ -14,7 +14,6 @@ from PySide6.QtCore import QEvent, QSize, Qt, QTimer
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import (
     QApplication,
-    QCheckBox,
     QFileDialog,
     QHBoxLayout,
     QLabel,
@@ -26,6 +25,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from .i18n import CheckBox, Message, joined, literal, phrase, retranslate, set_language, status, tr
 from .paths import CONFIG, LEGACY_CONFIG, SAMPLES, modules
 
 modules()
@@ -107,21 +107,21 @@ def latency_tip(samples, now):
     n = len(values)
     lines = [
         LATENCY_HELP,
-        f"直近5秒の実追跡  {n}枚　平均 {sum(values) / n:.1f} ms　最大 {max(values):.1f} ms",
+        phrase("直近5秒の実追跡  {0}枚　平均 {1} ms　最大 {2} ms", n, f"{sum(values) / n:.1f}", f"{max(values):.1f}"),
     ]
     if n >= 20:
         p95, p99 = np.percentile(values, [95, 99], method="weibull")
-        line = f"95%のフレームが {p95:.1f} ms以内"
+        line = phrase("95%のフレームが {0} ms以内", f"{p95:.1f}")
         if n >= 100:
-            line += f"　99%が {p99:.1f} ms以内"
+            line += phrase("　99%が {0} ms以内", f"{p99:.1f}")
         lines.append(line)
-    return "\n".join(lines)
+    return joined("\n", lines)
 
 
 class Window(QMainWindow):
     def __init__(self, config_dir=CONFIG):
         super().__init__()
-        self.setWindowTitle("GNM Tracker 0.52.1  •  GNM Head")
+        self.setWindowTitle("GNM Tracker 0.52.2  •  GNM Head")
         self.setWindowIcon(QIcon(logo(96)))
         self.resize(1280, 800)
         self.setMinimumSize(945, 620)
@@ -217,6 +217,7 @@ class Window(QMainWindow):
                 self.cfg = data
             except (ValueError, KeyError, TypeError, OSError, AttributeError):
                 traceback.print_exc()
+        self.language = set_language(self.cfg.get("language"))
         self.profile = Profile()
         self.worker = None
         self.mapper_override = None
@@ -248,6 +249,16 @@ class Window(QMainWindow):
         self.tick.start()
         self.control = Control(self)
 
+    def switch_language(self):
+        self.language = set_language("en" if self.language == "ja" else "ja")
+        self.cfg["language"] = self.language
+        retranslate(self)
+        if self.comparison is not None:
+            self.comparison.translate_table()
+        self.view.update()
+        self.levels.update()
+        self.save()
+
     def build(self):
         root = QWidget()
         root.setObjectName("root")
@@ -263,7 +274,9 @@ class Window(QMainWindow):
         self.mapper_button = button("独自Mapper", "", self.edit_mapper)
         self.control_button = button("外部操作", "", lambda: self.control.settings())
         self.control_button.setToolTip("ローカルAPI と MCP の設定")
-        self.version_tag = label("    FACE TRACKING   /   0.52.1", "tag")
+        self.language_button = button(Message("English", "日本語"), "", self.switch_language)
+        self.language_button.setToolTip("表示言語を切り替え")
+        self.version_tag = label("    FACE TRACKING   /   0.52.2", "tag")
         self.compare_button.setIcon(icon("phone"))
         header = row(
             brand,
@@ -275,6 +288,7 @@ class Window(QMainWindow):
             self.control_button,
             self.mapper_button,
             self.compare_button,
+            self.language_button,
             action("help", "接続ガイド", self.guide),
         )
         header.setContentsMargins(22, 12, 22, 12)
@@ -312,7 +326,6 @@ class Window(QMainWindow):
         left.addLayout(b, 5)
         self.source = combo([])
         self.source.setMaxVisibleItems(18)
-        self.source.currentTextChanged.connect(self.source.setToolTip)
         b.addWidget(self.source)
         self.format = combo(
             [
@@ -324,7 +337,7 @@ class Window(QMainWindow):
                 "自動",
             ]
         )
-        self.legacy = QCheckBox("互換モード")
+        self.legacy = CheckBox("互換モード")
         self.legacy.setToolTip("カメラを開けない場合、OpenCV経由で接続します。")
         self.file_format = label("動画の解像度・フレームレートを使用", "micro")
         self.file_format.setMinimumHeight(32)
@@ -340,7 +353,7 @@ class Window(QMainWindow):
         b.addWidget(self.exposure)
         self.preset = combo([label_ for _, label_, _ in PRESETS])
         for i, (_, _, description) in enumerate(PRESETS):
-            self.preset.setItemData(i, description, Qt.ItemDataRole.ToolTipRole)
+            self.preset.set_item_tip(i, description)
         self.limit = combo(["60 fps", "30 fps", "20 fps"])
         self.inference = label("", "micro")
         self.inference.setToolTip(
@@ -417,7 +430,7 @@ class Window(QMainWindow):
             (self.overlay, "overlay", "mesh"),
             (self.privacy, "privacy", "hide"),
         ):
-            check.setAccessibleName(check.text())
+            check.setAccessibleName(check.source_text)
             check.setCheckable(True)
             check.setIcon(icon(glyph))
             check.setChecked(bool(self.cfg.get(key, key != "privacy")))
@@ -527,14 +540,14 @@ class Window(QMainWindow):
         self.send = button("送信を開始", "send", self.route)
         self.send.setCheckable(True)
         self.send.setEnabled(False)
-        self.interpolate = QCheckBox("60 fps 補間")
+        self.interpolate = CheckBox("60 fps 補間")
         self.interpolate.setToolTip(
             "30 fps カメラ向け。表情と姿勢を補間し、解析時間に合わせて送信の遅延を自動調整します。\n"
             "60 fps カメラや低遅延を優先する場合はオフにしてください。"
         )
         self.interpolate.setChecked(bool(self.cfg.get("interpolate", False)))
         self.interpolate.toggled.connect(self.schedule)
-        self.geo = QCheckBox()
+        self.geo = CheckBox()
         self.geo.setChecked(self.cfg.get("geo") is True)
         self.geo.setToolTip(
             "「表情ごとの調整」→「GNM 独自」で送信項目を選択します。\n"
@@ -547,7 +560,7 @@ class Window(QMainWindow):
             self.geometry_keys = tuple(geometry.KEYS[i] for i in geometry.PRIMARY)
             self.geo.setChecked(False)
         self.geo.toggled.connect(self.output_line)
-        self.openxr = QCheckBox("OpenXR 差分")
+        self.openxr = CheckBox("OpenXR 差分")
         self.openxr.setToolTip(
             "VTS に独立した22項目を追加送信します。初回は GNMXR で始まる入力を作成します。\n"
             "「表情ごとの調整」で各項目の動きと感度を確認できます。UDP は従来のままです。\n"
@@ -635,7 +648,7 @@ class Window(QMainWindow):
     def set_mapper(self, selection):
         self.mapper_override = selection
         self.command("mapper", selection)
-        title = "独自Mapper"
+        title = phrase("独自Mapper")
         if selection is not None:
             if not selection.bundled:
                 self.personal_mapper = selection.model
@@ -654,8 +667,8 @@ class Window(QMainWindow):
     def guide(self):
         QMessageBox.information(
             self,
-            "接続ガイド",
-            "VTube Studio に直接送る場合\n\n"
+            tr("接続ガイド"),
+            tr("VTube Studio に直接送る場合\n\n"
             "VBridger の送信を止め、VTube Studio の API を有効にします（8001）。\n"
             "「VTube Studio · 直接接続」を選んでトラッキングを開始し、\n"
             "「送信を開始」を押します。初回は「GNM Tracker Direct」を許可してください。\n"
@@ -684,7 +697,7 @@ class Window(QMainWindow):
             "複数の宛先への同時送信は1回と数えます。受信の成否は相手側で確認してください。"
             " 送信先の変更は送信停止後にできます。\n\n"
             "Qt / PySide6 / Shiboken6（LGPLv3）を使用しています。\n"
-            "ライセンスと差し替え方法は RUNTIME.md をご覧ください。",
+            "ライセンスと差し替え方法は RUNTIME.md をご覧ください。"),
         )
 
     def refresh(self):
@@ -711,19 +724,20 @@ class Window(QMainWindow):
         self.sources = devices + [
             Source(f"デモ {i + 1}   /   GNM サンプル", str(p)) for i, p in enumerate(SAMPLES)
         ]
-        self.source.addItems([s.name for s in self.sources])
+        self.source.addItems(literal(s.name) for s in devices)
+        self.source.addItems(phrase("デモ {0}   /   GNM サンプル", i + 1) for i in range(len(SAMPLES)))
         self.source.setCurrentIndex(preferred if self.sources else -1)
         self.source.blockSignals(False)
         self.selected()
 
     def open_video(self):
         file, _ = QFileDialog.getOpenFileName(
-            self, "動画を選択", "", "動画 (*.mp4 *.mkv *.avi *.mov *.webm *.m4v)"
+            self, tr("動画を選択"), "", tr("動画 (*.mp4 *.mkv *.avi *.mov *.webm *.m4v)")
         )
         if file:
             source = Source(Path(file).name, file)
             self.sources.append(source)
-            self.source.addItem(source.name)
+            self.source.addItem(literal(source.name))
             self.source.setCurrentIndex(len(self.sources) - 1)
 
     def current(self):
@@ -753,7 +767,7 @@ class Window(QMainWindow):
         self.format.setEnabled(cam)
         self.legacy.setEnabled(cam)
         self.start.setEnabled(bool(source))
-        self.source.setToolTip(self.source.currentText())
+        self.source.setToolTip(self.source.titles[self.source.currentIndex()] if source else "")
         if cam:
             self.cfg["camera"] = source.path
             # All Edge variants share the same camera calibration.
@@ -795,7 +809,7 @@ class Window(QMainWindow):
             registered.append("閉眼")
         if self.profile.cheek_full is not None:
             registered.append("両頬")
-        desc = "・".join(registered) + "を登録済み"
+        desc = joined("・", registered) + "を登録済み"
         if self.profile.cheek_neutral is None:
             desc += "。頬の調整には正面を再登録してください。"
             self.cheek_register.setEnabled(False)
@@ -844,7 +858,7 @@ class Window(QMainWindow):
 
     def display(self):
         for check in (self.mirror, self.overlay, self.privacy):
-            check.setText(check.accessibleName() + (" ●" if check.isChecked() else " ○"))
+            check.setText(phrase(check.source_name) + (" ●" if check.isChecked() else " ○"))
         self.view.mirror = self.mirror.isChecked()
         self.view.overlay = self.overlay.isChecked()
         self.view.hide_video = self.privacy.isChecked()
@@ -879,7 +893,7 @@ class Window(QMainWindow):
             tmp.write_text(json.dumps(self.cfg, ensure_ascii=False, indent=2), encoding="utf-8")
             tmp.replace(self.prefs)
         except OSError as exc:
-            self.note(f"設定を保存できません。{exc}", True)
+            self.note(phrase("設定を保存できません。{0}", exc), True)
 
     def selected_geometry(self):
         return geometry.with_brows(self.geometry_keys if self.geo.isChecked() else ())
@@ -909,13 +923,13 @@ class Window(QMainWindow):
         self.edit.setVisible(not direct)
         self.openxr.setVisible(self.mode.currentData() in ("direct", "corners", "vmc"))
         self.openxr.setEnabled(not self.send.isChecked())
-        self.geo.setText(f"GNM 独自 {len(self.geometry_keys)}")
+        self.geo.setText(phrase("GNM 独自 {0}", len(self.geometry_keys)))
         self.geo.setVisible(self.mode.currentData() in ("direct", "corners", "vmc"))
         self.geo.setEnabled(not self.send.isChecked() and bool(self.geometry_keys))
         base_count = 13 if self.mode.currentData() == "direct" else 10
         selected = self.selected_geometry()
         total = base_count + (22 if self.openxr.isChecked() else 0) + len(selected)
-        count_text = f"VTS カスタム入力　{total} / 100"
+        count_text = phrase("VTS カスタム入力　{0} / 100", total)
         if not set(geometry.BROW_KEYS).issubset(selected):
             count_text += "（眉は手動選択）"
         active = self.routes()
@@ -930,7 +944,7 @@ class Window(QMainWindow):
             if self.geo.isChecked():
                 detail = count_text
             self.route_text.setText(
-                "VBridger 49983  ＋  VTS 8001\n"
+                phrase("VBridger 49983  ＋  VTS 8001\n")
                 + ("VTS 接続中" if self.send.isChecked() else detail)
             )
             self.schedule()
@@ -941,7 +955,7 @@ class Window(QMainWindow):
             self.net.setToolTip("")
         if direct:
             self.route_text.setText(
-                "127.0.0.1   /   WebSocket 8001\n"
+                phrase("127.0.0.1   /   WebSocket 8001\n")
                 + (count_text if self.geo.isChecked() or self.openxr.isChecked()
                    else "眉6項目を含む  /  VTS API を有効に")
             )
@@ -951,7 +965,10 @@ class Window(QMainWindow):
                 self.vmc_settings.names, "VMC"
             )
             self.route_text.setText(
-                f"{stream.host}   /   UDP {stream.port}   /   {preset}\n表情 {len(stream.names)} 項目"
+                phrase(
+                    "{0}   /   UDP {1}   /   {2}\n表情 {3} 項目",
+                    stream.host, stream.port, preset, len(stream.names),
+                )
                 + ("  ＋  頭" if self.vmc_settings.head != "off" else "")
                 + ("  ＋  目" if self.vmc_settings.eyes in ("both", "bones") else "")
             )
@@ -961,11 +978,11 @@ class Window(QMainWindow):
             )
         else:
             self.route_text.setText(
-                "\n".join(
-                    f"{r.host}   /   UDP {r.port}   /   v{2 if r.v2 else 1}"
+                joined("\n", (
+                    phrase("{0}   /   UDP {1}   /   v{2}", r.host, r.port, 2 if r.v2 else 1)
                     + {"max": "", "left": "   /   左頬", "right": "   /   右頬"}[r.puff]
                     for r in active
-                )
+                ))
             )
         self.schedule()
 
@@ -990,10 +1007,10 @@ class Window(QMainWindow):
             self.vmc.mirror = self.vmc_options()["mirror"]
         enabled = [name for key, name, _ in OrientationDialog.AXES if getattr(self.orientation, key)]
         mode = {"tracking": "追跡", "preview": "連動", "source": "元映像", "mirror": "鏡像"}[self.direct_basis]
-        self.flip_button.setText("左右設定 · " + ("個別" if enabled else mode))
+        self.flip_button.setText(phrase("左右設定 · ") + ("個別" if enabled else mode))
         self.flip_button.setToolTip(
-            OrientationDialog.BASES[self.direct_basis] + "\n"
-            + ("個別反転　" + "、".join(enabled) if enabled else "個別反転なし")
+            phrase(OrientationDialog.BASES[self.direct_basis]) + "\n"
+            + ("個別反転　" + joined("、", enabled) if enabled else "個別反転なし")
         )
 
     def edit_orientation(self):
@@ -1005,7 +1022,7 @@ class Window(QMainWindow):
         self.direct_eyes = eyes
         if self.direct is not None:
             self.direct.eyes = eyes
-        self.eye_button.setToolTip("まばたき・目細め・見開きの調整\n" + DirectEyesDialog.MODES[eyes.mode])
+        self.eye_button.setToolTip(phrase("まばたき・目細め・見開きの調整\n") + DirectEyesDialog.MODES[eyes.mode])
         self.schedule()
 
     def edit_direct_eyes(self):
@@ -1158,10 +1175,10 @@ class Window(QMainWindow):
                 message = self.direct.error
                 self.send.setChecked(False)
                 self.route()
-                self.note(message, True)
+                self.note(status(message), True)
             else:
-                self.route_text.setText("127.0.0.1   /   WebSocket 8001\n" + self.direct.status)
-                if self.direct.count and self.notice.text() == "VTube Studio に接続しています。":
+                self.route_text.setText(phrase("127.0.0.1   /   WebSocket 8001\n") + status(self.direct.status))
+                if self.direct.count and self.notice.source_text == "VTube Studio に接続しています。":
                     self.note("VTube Studio が表情と姿勢のデータを受理しました。")
         while not self.worker.events.empty():
             tag, val = self.worker.events.get()
@@ -1207,7 +1224,7 @@ class Window(QMainWindow):
                         else "正面を登録しました。頬の基準は唇を閉じて再登録してください。"
                     )
                 self.changed()
-                self.note(msg + ("" if self.current().camera else "動画の補正は一時的な設定です。"))
+                self.note(phrase(msg) + ("" if self.current().camera else "動画の補正は一時的な設定です。"))
             if tag == "done":
                 if self.comparison is not None:
                     self.comparison.web_stopped()
@@ -1216,7 +1233,7 @@ class Window(QMainWindow):
                 self.running(False)
                 if self.error:
                     head = "トラッキングが止まりました。" if started else "開始できませんでした。"
-                    self.note(head + self.error[:140], True)
+                    self.note(phrase(head) + status(self.error[:140]), True)
                 else:
                     self.note("トラッキングと外部出力を停止しました。")
                 if self.closing:
@@ -1227,7 +1244,7 @@ class Window(QMainWindow):
         if f is None or f is self.last or self.worker.stop.is_set():
             return
         if self.last is None:
-            self.note(f.camera_status or "正面を向いて無表情を登録すると、顔の向きと表情の基準を調整できます。")
+            self.note(status(f.camera_status) or "正面を向いて無表情を登録すると、顔の向きと表情の基準を調整できます。")
         self.last = f
         self.preview_time = time.monotonic()
         self.send.setEnabled(True)
@@ -1248,14 +1265,14 @@ class Window(QMainWindow):
             else "トラッキング中"
         )
         self.res.show_value(
-            f"{f.image.shape[1]} × {f.image.shape[0]}", f"入力  {f.input_fps:.1f} fps"
+            f"{f.image.shape[1]} × {f.image.shape[0]}", phrase("入力  {0} fps", f"{f.input_fps:.1f}")
         )
         self.fps.show_value(f"{f.fps:.1f}")
         self.ms.show_value(f"{f.ms:.1f}")
         camera = self.current() and self.current().camera
-        self.inference.setText(f"実入力  {f.input_fps:.1f} fps" if camera else
-                               f"3D推論   {f.refreshes} / {f.history} 枚" if tracked else "3D推論   —")
-        self.res.setToolTip(f.camera_status or "映像の入力サイズと読み取り速度")
+        self.inference.setText(phrase("実入力  {0} fps", f"{f.input_fps:.1f}") if camera else
+                               phrase("3D推論   {0} / {1} 枚", f.refreshes, f.history) if tracked else "3D推論   —")
+        self.res.setToolTip(status(f.camera_status) or "映像の入力サイズと読み取り速度")
         self.err.show_value(f"{f.error:.1f}" if tracked else "—")
         for l, v in zip(self.angles, f.motion.pose[:3]):
             l.setText(f"{v:+.1f}°" if tracked else "—°")
@@ -1271,32 +1288,35 @@ class Window(QMainWindow):
                 label = "VBridger 49983  ＋  VTS 8001"
                 if f.motion.mouth_position is not None and tracked:
                     height = f.motion.chewing[2] if f.motion.chewing is not None else 0
-                    label = "口 {:+.2f} / {:+.2f}   顎 {:+.2f} / {:+.2f}".format(
+                    label = phrase("口 {:+.2f} / {:+.2f}   顎 {:+.2f} / {:+.2f}",
                         *f.motion.mouth_position, height
                     )
-                self.route_text.setText(label + "\n" + f.corner_status)
+                self.route_text.setText(phrase("{0}\n{1}", label, f.corner_status))
             if f.output_failure:
                 self.net.setText("UDP   送信エラー・再試行中")
-                self.net.setToolTip("追跡は続けています。送信先を確認してください。\n" + f.output_failure)
+                self.net.setToolTip(phrase("追跡は続けています。送信先を確認してください。\n") + status(f.output_failure))
                 return
             if self.direct and self.direct.reconnecting:
                 self.net.setText("VTS   再接続中")
                 self.net.setToolTip("追跡は続けています。VTube Studio が応答すると送信を再開します。")
                 return
-            how = f"うち補間 {f.blended:,} 回" if self.interpolate.isChecked() else "追跡に同期"
+            how = phrase("うち補間 {0} 回", f"{f.blended:,}") if self.interpolate.isChecked() else "追跡に同期"
             if self.direct and not self.direct.count:
                 self.net.setText("VTS   応答待ち")
                 return
             protocol = "VTS" if self.direct else "VMC" if self.vmc else "UDP"
-            self.net.setText(f"{protocol}  {f.output_fps:.1f} fps    {f.ticks:,} 回  /  {how}")
+            self.net.setText(phrase(
+                                 "{0}  {1} fps    {2} 回  /  {3}",
+                                 protocol, f"{f.output_fps:.1f}", f"{f.ticks:,}", how,
+                             ))
             self.net.setToolTip(
                 (
-                    f"VTube Studio が受理した回数 {f.sent:,} 回。"
+                    phrase("VTube Studio が受理した回数 {0} 回。", f"{f.sent:,}")
                     if self.direct
-                    else f"送信 {f.sent:,} パケット。複数の宛先への同時送信は1回と数えます。"
+                    else phrase("送信 {0} パケット。複数の宛先への同時送信は1回と数えます。", f"{f.sent:,}")
                 )
                 + (
-                    f"\n映像取得から送信までの目標 {f.playout_ms:.0f} ms（自動調整）"
+                    phrase("\n映像取得から送信までの目標 {0} ms（自動調整）", f"{f.playout_ms:.0f}")
                     if f.playout_ms
                     else ""
                 )

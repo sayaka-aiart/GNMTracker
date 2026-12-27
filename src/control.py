@@ -8,8 +8,9 @@ from functools import lru_cache
 from pathlib import Path
 
 from PySide6.QtCore import QObject, Qt, Signal, Slot
-from PySide6.QtWidgets import QApplication, QCheckBox, QDialog, QVBoxLayout
+from PySide6.QtWidgets import QApplication, QDialog, QVBoxLayout
 
+from .i18n import CheckBox, tr
 from . import geometry, openxr
 from .dialogs import button, label, row
 from .gnm_mcp import HOST, OUTPUT_IDS, PORT, PRESET_IDS, method_for
@@ -82,11 +83,11 @@ class Control(QObject):
 
     def settings(self):
         dialog = QDialog(self.window)
-        dialog.setWindowTitle("外部操作")
+        dialog.setWindowTitle(tr("外部操作"))
         layout = QVBoxLayout(dialog)
         layout.setContentsMargins(24, 20, 24, 20)
         layout.setSpacing(14)
-        switch = QCheckBox("ローカルAPI を有効にする（次回もこの設定を使用）")
+        switch = CheckBox("ローカルAPI を有効にする（次回もこの設定を使用）")
         switch.setChecked(bool(self.server))
         state = label("", "info")
         layout.addWidget(label("ローカルAPI  /  MCP", "h2"))
@@ -114,7 +115,7 @@ class Control(QObject):
             status = (
                 "起動失敗・ポートと保存先を確認" if failed else "接続受付中" if self.server else "停止中"
             )
-            state.setText(f"http://{HOST}:{PORT}/v1/    {status}")
+            state.setText(f"http://{HOST}:{PORT}/v1/    {tr(status)}")
 
         def toggle(on):
             failed = on and not self.enable()

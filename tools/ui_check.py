@@ -42,7 +42,7 @@ class Portrait:
 
 
 def main():
-    qa = ROOT / "qa/v0521/gnm-tracker"
+    qa = ROOT / "qa/english-ui/integration"
     qa.mkdir(parents=True, exist_ok=True)
     app = create_app()
     with (
@@ -76,7 +76,7 @@ def main():
             patch("src.app.LEGACY_CONFIG", Path(temp)),
         ):
             w = Window(new_config)
-        assert w.windowTitle().startswith("GNM Tracker 0.52.1")
+        assert w.windowTitle().startswith("GNM Tracker 0.52.2")
         assert app.applicationName() == "GNM Tracker"
         assert w.routes() == [Route(expressive=True)]
         w.mode.setCurrentIndex(2)
@@ -167,6 +167,19 @@ def main():
         w.eventFilter(w.ms, QEvent(QEvent.Type.ToolTip))
         assert "直近5秒の実追跡" in w.ms.toolTip() and "最大" in w.ms.toolTip()
         grab(w, "live")
+        worker, profile, source, sent = w.worker, w.profile, w.current(), w.last.sent
+        w.language_button.click()
+        assert w.worker is worker and w.profile is profile and w.current() is source
+        assert w.send.isChecked() and w.send.text() == "Stop output"
+        assert "Last 5 s" in w.ms.toolTip() and "peak" in w.ms.toolTip()
+        until(lambda: w.last.sent > sent + 10)
+        assert "Tracking" in w.fps.text() and "Input" in w.res.text()
+        assert "interpolated" in w.net.text() and "adaptive" in w.net.toolTip()
+        assert "3D inference" in w.inference.text()
+        grab(w, "live-english")
+        w.language_button.click()
+        assert w.worker is worker and w.send.isChecked() and "うち補間" in w.net.text()
+        assert b"jawOpen-" in sock.recv(4096)
         w.privacy.click()
         assert w.view.hide_video
         grab(w, "points")

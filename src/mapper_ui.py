@@ -9,7 +9,6 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QApplication,
     QButtonGroup,
-    QCheckBox,
     QDialog,
     QFileDialog,
     QHeaderView,
@@ -19,6 +18,7 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
 )
 
+from .i18n import CheckBox, literal, phrase, status, tr
 from . import bundled_mapper
 from .dialogs import button, label, panel, row
 from .direct_mapper import DirectMapper, MapperOverride
@@ -83,7 +83,7 @@ class MapperDialog(QDialog):
                 self.personal = self.selection.model
         self.model = None
         self.files = []
-        self.setWindowTitle("独自Mapper  •  GNM Tracker")
+        self.setWindowTitle(tr("独自Mapper  •  GNM Tracker"))
         self.resize(810, 716)
         box = QVBoxLayout(self)
         box.setSpacing(9)
@@ -96,7 +96,7 @@ class MapperDialog(QDialog):
                 label("GNM  383  →  ARKit  52", "tag"),
                 None,
                 label(
-                    "使用中　"
+                    phrase("使用中　")
                     + sources[current]
                     + ("（試験）" if self.selection and self.selection.trial else "")
                 ),
@@ -122,7 +122,7 @@ class MapperDialog(QDialog):
                 self.open_button,
             )
         )
-        self.refit = QCheckBox("1件ずつ検証し、全件で再学習する（2件以上）")
+        self.refit = CheckBox("1件ずつ検証し、全件で再学習する（2件以上）")
         self.refit.setToolTip(
             "記録が3件以上あれば、表情の連動と非線形の推定も項目ごとに検証します。10件で1分ほどかかります。\n"
             "保存した時刻が5分以上離れた記録は別の撮影とみなします。撮影が2回以上あれば、\n"
@@ -170,12 +170,12 @@ class MapperDialog(QDialog):
         self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         box.addWidget(self.table, 1)
-        self.remember = QCheckBox("次回起動時も採用項目を使う")
+        self.remember = CheckBox("次回起動時も採用項目を使う")
         self.remember.setChecked(parent.cfg.get("use_saved_mapper") is True)
         self.remember.setToolTip(
             "同梱版は選択だけを記憶します。個人用はこのPCの設定フォルダーにコピーします。"
         )
-        self.trial = QCheckBox("試験出力（今回のみ）　学習済みの項目を使う")
+        self.trial = CheckBox("試験出力（今回のみ）　学習済みの項目を使う")
         self.trial.setToolTip("視線は上下・内外の両方向がそろった軸のみ切り替えます。")
         self.trial.toggled.connect(self.update_apply)
         box.addLayout(row(self.trial, None, self.remember))
@@ -213,7 +213,7 @@ class MapperDialog(QDialog):
             else ["表情", "ARKit", "出力元"]
         )
         self.table.setColumnCount(len(headers))
-        self.table.setHorizontalHeaderLabels(headers)
+        self.table.setHorizontalHeaderLabels([tr(title) for title in headers])
         self.table.horizontalHeader().setSectionResizeMode(
             0,
             QHeaderView.ResizeMode.ResizeToContents
@@ -244,7 +244,7 @@ class MapperDialog(QDialog):
                 if self.personal is not None:
                     self.show_model(self.personal)
             except MODEL_FILE_ERRORS as exc:
-                self.status.setText(f"個人用Mapperを読み込めませんでした。{str(exc)[:100]}")
+                self.status.setText(phrase("個人用Mapperを読み込めませんでした。{0}", status(str(exc)[:100])))
             return
 
         from .compare_ui import LABELS
@@ -263,7 +263,7 @@ class MapperDialog(QDialog):
                 return
             n = int(self.model.approved.sum())
             self.summary.setText(
-                f"同梱Mapper　{n} 項目を直接推定　／　視線など残り {len(NAMES) - n} 項目は標準"
+                phrase("同梱Mapper　{0} 項目を直接推定　／　視線など残り {1} 項目は標準", n, len(NAMES) - n)
             )
             self.status.setText(
                 "iPhoneや学習用データは不要です。「同梱Mapperを適用」で切り替わります。"
@@ -284,7 +284,7 @@ class MapperDialog(QDialog):
             for j, text in enumerate(
                 (LABELS.get(key, key), key, "同梱Mapper" if direct else "標準")
             ):
-                item = QTableWidgetItem(text)
+                item = QTableWidgetItem(tr(text))
                 if direct and j == 2:
                     item.setForeground(Qt.GlobalColor.cyan)
                 self.table.setItem(i, j, item)
@@ -292,11 +292,11 @@ class MapperDialog(QDialog):
         self.update_apply()
 
     def add(self):
-        files, _ = QFileDialog.getOpenFileNames(self, "比較記録の追加", "", "学習データ (*.npz)")
+        files, _ = QFileDialog.getOpenFileNames(self, tr("比較記録の追加"), "", tr("学習データ (*.npz)"))
         self.append([Path(f) for f in files])
 
     def add_folder(self):
-        folder = QFileDialog.getExistingDirectory(self, "比較記録の保存先を選択")
+        folder = QFileDialog.getExistingDirectory(self, tr("比較記録の保存先を選択"))
         if folder:
             paths = [Path(folder) / TRAIN_FILE, *sorted(Path(folder).glob("*/" + TRAIN_FILE))]
             found = [p for p in paths if p.is_file()]
@@ -329,7 +329,7 @@ class MapperDialog(QDialog):
                 if i == len(self.files) - 1
                 else "学習"
             )
-            self.listing.addItem(f"{kind}　{path.parent.name}  /  {path.name}")
+            self.listing.addItem(f"{tr(kind)}　{path.parent.name}  /  {path.name}")
             self.listing.item(i).setToolTip(str(path))
         self.listing.scrollToBottom()
         self.train_btn.setEnabled(bool(self.files) and self.parent().worker is None)
@@ -339,7 +339,7 @@ class MapperDialog(QDialog):
             return
         name, _ = QFileDialog.getSaveFileName(
             self,
-            "独自Mapperの保存先",
+            tr("独自Mapperの保存先"),
             str(self.files[0].parent / "my_mapper.npz"),
             "Mapper (*.npz)",
         )
@@ -362,22 +362,22 @@ class MapperDialog(QDialog):
             model = train_files(self.files, refit_all=self.refit.isChecked())
             model.save(path)
             self.show_model(DirectMapper.load(path))
-            self.status.setText(f"学習結果と項目ごとの検証値を保存しました　{path.name}")
+            self.status.setText(phrase("学習結果と項目ごとの検証値を保存しました　{0}", literal(path.name)))
             self.status.setToolTip(str(path))
         except MODEL_FILE_ERRORS as exc:
-            self.status.setText(f"学習できませんでした。{str(exc)[:130]}")
+            self.status.setText(phrase("学習できませんでした。{0}", status(str(exc)[:130])))
         finally:
             QApplication.restoreOverrideCursor()
 
     def load(self):
-        name, _ = QFileDialog.getOpenFileName(self, "独自Mapperを選択", "", "Mapper (*.npz)")
+        name, _ = QFileDialog.getOpenFileName(self, tr("独自Mapperを選択"), "", "Mapper (*.npz)")
         if not name:
             return
         try:
             self.show_model(DirectMapper.load(name))
-            self.status.setText(f"読み込み済み　{Path(name).name}　「適用」で出力を切り替えます。")
+            self.status.setText(phrase("読み込み済み　{0}　「適用」で出力を切り替えます。", literal(Path(name).name)))
         except MODEL_FILE_ERRORS as exc:
-            self.status.setText(f"読み込めませんでした。{str(exc)[:130]}")
+            self.status.setText(phrase("読み込めませんでした。{0}", status(str(exc)[:130])))
 
     def show_model(self, model):
         r = model.report
@@ -388,18 +388,19 @@ class MapperDialog(QDialog):
         source = "iPhone" if r["kind"] == "iphone" else "試験用データ（iPhone実測なし）"
         n = int(model.approved.sum())
         counts = (
-            f"{r['recordings']}件"
-            + (f"（撮影{r['sessions']}回）" if r.get("sessions") else "")
-            + f"を交差検証し、全{r['train']:,}組で再学習"
+            phrase("{0}件", r['recordings'])
+            + (phrase("（撮影{0}回）", r['sessions']) if r.get("sessions") else "")
+            + phrase("を交差検証し、全{0}組で再学習", f"{r['train']:,}")
             if r.get("split") == "leave_one_recording_out"
-            else f"学習 {r['train']:,} 組　検証 {r['validation']:,} 組"
+            else phrase("学習 {0} 組　検証 {1} 組", f"{r['train']:,}", f"{r['validation']:,}")
         )
         self.summary.setText(
-            f"{source}　{counts}　"
-            f"学習済み {int(model.trained.sum())} / 52　採用 {n} 項目\n"
-            f"選定用の49項目相関（{r['complete49']:,} 組）　標準 {metric(r['standard49'], 'r')}    採用後 {metric(r['selected49'], 'r')}"
+            phrase(
+                "{0}　{1}　学習済み {2} / 52　採用 {3} 項目\n選定用の49項目相関（{4} 組）　標準 {5}    採用後 {6}",
+                source, counts, int(model.trained.sum()), n, f"{r['complete49']:,}", metric(r['standard49'], 'r'), metric(r['selected49'], 'r'),
+            )
             + (
-                f"    別の撮影での目安 {metric(r['session49'], 'r')}"
+                phrase("    別の撮影での目安 {0}", metric(r['session49'], 'r'))
                 if r.get("session49")
                 else ""
             )
@@ -438,8 +439,8 @@ class MapperDialog(QDialog):
                     reason,
                 )
             ):
-                item = QTableWidgetItem(text)
-                item.setToolTip(f"学習 {s['train']:,} 組　検証 {s['validation']:,} 組")
+                item = QTableWidgetItem(tr(text))
+                item.setToolTip(tr(phrase("学習 {0} 組　検証 {1} 組", f"{s['train']:,}", f"{s['validation']:,}")))
                 if j:
                     item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
                 self.table.setItem(row_index, j, item)
@@ -486,7 +487,7 @@ class MapperDialog(QDialog):
                 self.remember.isChecked(),
             )
         except MODEL_FILE_ERRORS as exc:
-            self.status.setText(f"起動用のMapperを保存できませんでした。{str(exc)[:130]}")
+            self.status.setText(phrase("起動用のMapperを保存できませんでした。{0}", status(str(exc)[:130])))
             return
         self.selection = selection
         self.accept()

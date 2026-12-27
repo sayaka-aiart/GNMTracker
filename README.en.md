@@ -4,17 +4,19 @@
 
 > **GNM Tracker is in beta and under active development.** Features and controls may change in future updates.
 
-## Download for Windows (0.52.1 Beta)
+## Download for Windows (0.52.2 Beta)
 
-**[⬇ Installer (recommended)](https://github.com/sayaka-aiart/GNMTracker/releases/download/v0.52.1/GNMTracker-0.52.1-Setup-x64.exe)** (EXE, 8.19 MB) · **[⬇ ZIP archive](https://github.com/sayaka-aiart/GNMTracker/releases/download/v0.52.1/GNMTracker-0.52.1-Windows-x64.zip)** (5.73 MB)
+**[⬇ Installer (recommended)](https://github.com/sayaka-aiart/GNMTracker/releases/download/v0.52.2/GNMTracker-0.52.2-Setup-x64.exe)** (EXE, 8.2 MB) · **[⬇ ZIP archive](https://github.com/sayaka-aiart/GNMTracker/releases/download/v0.52.2/GNMTracker-0.52.2-Windows-x64.zip)** (5.8 MB)
 
-Requires Windows 11 x64 and an NVIDIA GPU. First-time setup downloads about 6 GB of additional files. [Release notes and SHA-256 checksums](https://github.com/sayaka-aiart/GNMTracker/releases/tag/v0.52.1)
+Requires Windows 11 x64 and an NVIDIA GPU. First-time setup downloads about 6 GB of additional files. [Release notes and SHA-256 checksums](https://github.com/sayaka-aiart/GNMTracker/releases/tag/v0.52.2)
 
 ---
 
-GNM Tracker follows one face in a webcam feed or video and sends expressions, gaze and head rotation to VTube Studio and VRM apps. It runs Google GNM on your PC to estimate 729 facial landmarks and 3D shape. An ordinary webcam is enough. The Windows interface is in Japanese.
+GNM Tracker follows one face in a webcam feed or video and sends expressions, gaze and head rotation to VTube Studio and VRM apps. It runs Google GNM on your PC to estimate 729 facial landmarks and 3D shape. An ordinary webcam is enough.
 
-**Version 0.52.1** fixes setup failures caused by long file paths. Both packages download Visual C++ x64 from Microsoft only if required DLLs are missing. This step needs administrator approval.
+**New in 0.52.2 · English interface** Click **English** in the upper right to switch from Japanese to English. Click **日本語** to switch back. Tracking and output continue, and the app remembers your choice. The installer and first-run setup prompts are in Japanese.
+
+Version 0.52.1 fixed setup failures caused by long file paths. Both packages download Visual C++ x64 from Microsoft only if required DLLs are missing. This step needs administrator approval.
 
 Version 0.52 keeps a closed smile visible in VPOYO by limiting how far the center of the lips rises with the corners.
 
@@ -26,18 +28,18 @@ Version 0.52 keeps a closed smile visible in VPOYO by limiting how far the cente
 
 Use Windows 11 x64, an NVIDIA GPU with compute capability 7.5 or higher and a driver that supports CUDA 13. The test machine used a GeForce RTX 4070.
 
-Download one of the following files from **Releases → v0.52.1 → Assets** on GitHub. The installer is recommended for first-time users. `Source code (zip)` contains the source files for developers.
+Download one of the following files from **Releases → v0.52.2 → Assets** on GitHub. The installer is recommended for first-time users. `Source code (zip)` contains the source files for developers.
 
 | Package | How to install |
 | --- | --- |
-| `GNMTracker-0.52.1-Setup-x64.exe` | Review the GPU check and terms in the Japanese wizard, choose a dedicated folder and install for the current user. Launch from the Start menu. |
-| `GNMTracker-0.52.1-Windows-x64.zip` | Extract everything into a new writable folder. Open `GNMTracker.exe` and select **はい** (Yes) to start setup. |
+| `GNMTracker-0.52.2-Setup-x64.exe` | Review the GPU check and terms in the Japanese wizard, choose a dedicated folder and install for the current user. Launch from the Start menu. |
+| `GNMTracker-0.52.2-Windows-x64.zip` | Extract everything into a new writable folder. Open `GNMTracker.exe` and select **はい** (Yes) to start setup. |
 
 The binaries are unsigned. In the download folder, run the PowerShell command for your file. Compare the hash with the first 64 characters in the matching `.sha256` file.
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\GNMTracker-0.52.1-Setup-x64.exe
-Get-FileHash -Algorithm SHA256 .\GNMTracker-0.52.1-Windows-x64.zip
+Get-FileHash -Algorithm SHA256 .\GNMTracker-0.52.2-Setup-x64.exe
+Get-FileHash -Algorithm SHA256 .\GNMTracker-0.52.2-Windows-x64.zip
 ```
 
 Both editions download about 6 GB of models and runtime dependencies on first use, verify SHA-256 hashes and build engines for your GPU. Allow several minutes or more for conversion and preferably 20 GB of free space on the system drive.
@@ -46,33 +48,35 @@ Compatible versions reuse `%LOCALAPPDATA%\GNMTracker\shared`. Uninstalling leave
 
 ## Try a demo first
 
-1. Choose **映像入力 → デモ 1** (Demo 1) and **推論モデル → 軽量 · Edge**, then press **トラッキング開始** (Start tracking). Watch the eye and mouth meters on the right.
-2. Stop tracking, switch to your webcam and start again. Face forward, gently close your lips and press **正面・無表情** to register a neutral pose. Optionally close your eyes for **閉眼** and puff both cheeks for **両頬**.
-3. Choose a destination under **外部出力** (External output), configure the receiver and press **送信を開始** (Start sending).
+Click **English** at the top right of the main window to follow these steps.
 
-**Tracking 60 distinct frames per second** requires a camera delivering 60 fps. Set the tracking limit to 60 fps, leave **60 fps 補間** off and check both **入力** (input) and **実追跡** (tracked fps). If the input is slow, try more light and a shorter exposure. With a 30 fps camera, enabling interpolation inserts intermediate expressions for 60 updates per second.
+1. Choose **Video input → Demo 1** and **Model → Light · Edge**, then press **Start tracking**. Watch the eye and mouth meters on the right.
+2. Stop tracking, switch to your webcam and start again. Face forward, gently close your lips and press **Neutral** to register a neutral pose. Optionally close your eyes for **Eyes shut** and puff both cheeks for **Cheeks**.
+3. Choose a destination under **Output**, configure the receiver and press **Start output**.
+
+**Tracking 60 distinct frames per second** requires a camera delivering 60 fps. Set the tracking limit to 60 fps, leave **60 fps interpolation** off and check both **Input** and **Tracking**. If the input is slow, try more light and a shorter exposure. With a 30 fps camera, enabling interpolation inserts intermediate expressions for 60 updates per second.
 
 ## Connect an avatar app
 
 | Output | Receiver setup |
 | --- | --- |
-| VTube Studio · 直接接続 (direct) | Enable the VTS plugin API at `127.0.0.1:8001` and approve “GNM Tracker Direct” on first use. |
-| VBridger · 表情強調 / 標準 (enhanced / standard) | Start the iFacialMocap receiver in VBridger. The default is UDP `127.0.0.1:49983`. |
-| VBridger ＋ VTS · 併用 (combined) | Connect VBridger to VTS and approve “GNM Tracker Corners” in VTS for additional brow, mouth corner, cheek and jaw inputs. |
-| iFacialMocap · UDP | Use **送信先を編集** to match the IPv4 address, port and format (v1 / v2) for up to two receivers. |
-| VMC · VRM アプリ | Enable VMC Protocol in the receiving app and match the port and expression names. The default is UDP `127.0.0.1:39539`. |
+| VTube Studio · Direct | Enable the VTS plugin API at `127.0.0.1:8001` and approve “GNM Tracker Direct” on first use. |
+| VBridger · Enhanced / Standard | Start the iFacialMocap receiver in VBridger. The default is UDP `127.0.0.1:49983`. |
+| VBridger + VTS · Hybrid | Connect VBridger to VTS and approve “GNM Tracker Corners” in VTS for additional brow, mouth corner, cheek and jaw inputs. |
+| iFacialMocap · UDP | Use **Edit destination** to match the IPv4 address, port and format (v1 / v2) for up to two receivers. |
+| VMC · VRM apps | Enable VMC Protocol in the receiving app and match the port and expression names. The default is UDP `127.0.0.1:39539`. |
 
 ### Match VTube Studio to the preview
 
-- **左右設定 → プレビューに合わせる** (Follow preview) is the direct connection default. **左右反転** mirrors the head, tilt, gaze, winks, brows and mouth together. Horizontal gaze and head roll convert automatically. Override individual axes if your model moves the wrong way.
-- Search or copy input names under **VTS 入力名**. Assign them in the VTS model settings, for example `EyeRightX` → `ParamEyeBallX`. Use the L / R variants of `GNMBrowY`, `GNMBrowTilt` and `GNMBrowIn` for independent brows.
-- **目元 → 自然** handles blinks, squints and widening for each eye. Match the `EyeOpenLeft` / `EyeOpenRight` input range in VTS, either 0.165–0.565 (default) or 0–1.
+- **Flip → Match preview** is the direct connection default. **Mirror** mirrors the head, tilt, gaze, winks, brows and mouth together. Horizontal gaze and head roll convert automatically. Override individual axes if your model moves the wrong way.
+- Search or copy input names under **VTS inputs**. Assign them in the VTS model settings, for example `EyeRightX` → `ParamEyeBallX`. Use the L / R variants of `GNMBrowY`, `GNMBrowTilt` and `GNMBrowIn` for independent brows.
+- **Eyes → Natural** handles blinks, squints and widening for each eye. Match the `EyeOpenLeft` / `EyeOpenRight` input range in VTS, either 0.165–0.565 (default) or 0–1.
 
 ### Use tongue, gaze and lip controls together in VPOYO
 
 The preset combines gaze into four directions shared by both eyes, freeing four inputs for the tongue. Independent blinks, dimples and lip rolls remain available. The eyes cannot converge or look in different directions in this mode.
 
-1. Select VMC input in VPOYO. Stop sending in GNM Tracker, then choose **VMC · VRM アプリ → 送信先を編集 → 表情の名前 → VPOYO · 両目共通の視線 ＋ OpenXR 舌4方向**. For gaze, try **表情だけ** (expressions only) and **プレビューに合わせる** (Follow preview) for mirroring.
+1. Select VMC input in VPOYO. Stop sending in GNM Tracker, then choose **VMC · VRM apps → Edit destination → Expression names → VPOYO · Shared gaze + 4 OpenXR tongue directions**. For gaze, try **Expressions only** and **Match preview** for mirroring.
 2. In VPOYO, open **表情 → 表情の割り当てを編集** and map the eight inputs below. The labels follow **VPOYO 1.1.0's UI**, which swaps left and right relative to the VMC messages. Choose expressions that move both eyes on your model.
 
 | Gaze input | Example for both eyes | Tongue input | Example tongue expression |
@@ -82,7 +86,7 @@ The preset combines gaze into four directions shared by both eyes, freeing four 
 | `eyeLookUpLeft` | `EA_lookUp` | `eyeLookUpRight` | `GNMXRTongueUp` |
 | `eyeLookDownLeft` | `EA_lookDown` | `eyeLookDownRight` | `GNMXRTongueDown` |
 
-Leave `tongueOut`, `mouthDimpleLeft/Right` and `mouthRollUpper/Lower` on **自動** (Auto). Register a neutral pose with your tongue inside your mouth, then start sending. The four directions work with **OpenXR 差分** off. Turning it on adds the remaining 18 channels. Restore the eight inputs to Auto when returning to standard output.
+Leave `tongueOut`, `mouthDimpleLeft/Right` and `mouthRollUpper/Lower` on **自動** (Auto). Register a neutral pose with your tongue inside your mouth, then start sending. The four directions work with **OpenXR extras** off. Turning it on adds the remaining 18 channels. Restore the eight inputs to Auto when returning to standard output.
 
 Both VPOYO presets preserve the two mouth corner values. As a smile deepens, the sender reduces simultaneous upper and lower lip shrugs (`mouthShrugUpper` and `mouthShrugLower`) by up to 72%. This adjustment fades out when you open or purse your lips, puff your cheeks or stick out your tongue. It applies only to VPOYO output.
 
@@ -92,22 +96,22 @@ The tracker uses the current tongue tip, lip positions and brightness inside the
 
 ## Tune expressions and compare with iPhone
 
-Under **表情ごとの調整**, the 52 ARKit-compatible channels can be extended with 22 distinct channels from 68 OpenXR measurements and up to 65 of the 83 GNM-specific channels. Extra output is off by default. VTS supports up to 100 custom inputs in direct mode and 97 in combined mode. [Ranges and output destinations](parameters.html)
+Under **Expression settings**, the 52 ARKit-compatible channels can be extended with 22 distinct channels from 68 OpenXR measurements and up to 65 of the 83 GNM-specific channels. Extra output is off by default. VTS supports up to 100 custom inputs in direct mode and 97 in combined mode. [Ranges and output destinations](parameters.html)
 
-Choose an expression mapping method under **独自Mapper**.
+Choose an expression mapping method under **Mapper**.
 
 | Method | How it works |
 | --- | --- |
-| 標準 (standard) | The default. Register a neutral pose to use corrections for eyes, brows, cheeks and mouth. |
-| 同梱Mapper (bundled) | Choose **同梱Mapperを適用** for 39 channels trained on seven recordings of one person. The other 13, including gaze, use standard tracking. The recordings are excluded. |
-| 個人用Mapper (personal) | Train a mapping from 383 GNM Head coefficients to 52 channels with simultaneous webcam and iPhone recordings. |
+| Default | The default. Register a neutral pose to use corrections for eyes, brows, cheeks and mouth. |
+| Bundled mapper | Choose **Apply bundled mapper** for 39 channels trained on seven recordings of one person. The other 13, including gaze, use standard tracking. The recordings are excluded. |
+| Personal mapper | Train a mapping from 383 GNM Head coefficients to 52 channels with simultaneous webcam and iPhone recordings. |
 
-The bundled and personal Mappers reduce small eyelid fluctuations and unintended eye closure while chewing. **滑らかさ** (smoothing) defaults to 38. Setting it to 0 disables smoothing and the chewing correction.
+The bundled and personal Mappers reduce small eyelid fluctuations and unintended eye closure while chewing. **Smoothing** defaults to 38. Setting it to 0 disables smoothing and the chewing correction.
 
-1. Start webcam tracking and connect to iFacialMocap in **iPhone 比較**. GNM Tracker retries interrupted connections. If UDP 49983 is busy, check the app listed in the dialog.
-2. For training, enable **学習用データも保存**. Look at the center dot for the first three seconds of each take. Horizontal gaze compensation applies only to comparison and training.
-3. After each take, review the time offset and pooled correlation across 49 channels. Select **CSV ＋ 学習データを保存** before returning to live view. Start with three 30–60 second recordings.
-4. Stop tracking, open **独自Mapper → 個人用Mapper**, add the recordings and press **学習して保存**. [Training and validation](docs/direct-mapper.md)
+1. Start webcam tracking and connect to iFacialMocap in **Compare iPhone**. GNM Tracker retries interrupted connections. If UDP 49983 is busy, check the app listed in the dialog.
+2. For training, enable **Include training data**. Look at the center dot for the first three seconds of each take. Horizontal gaze compensation applies only to comparison and training.
+3. After each take, review the time offset and pooled correlation across 49 channels. Select **Save CSV + training data** before returning to live view. Start with three 30–60 second recordings.
+4. Stop tracking, open **Mapper → Personal mapper**, add the recordings and press **Train and save**. [Training and validation](docs/direct-mapper.md)
 
 ## Measurements
 
@@ -118,7 +122,7 @@ The bundled and personal Mappers reduce small eyelid fluctuations and unintended
 
 ### Tracking speed, VRAM and latency
 
-With **軽量 · Edge** on a GeForce RTX 4070, GNM Tracker processed **59.93 frames per second** without interpolation while playing a 1080p, 60 fps test video on a loop. Peak VRAM usage was **784.42 MB**.
+With **Light · Edge** on a GeForce RTX 4070, GNM Tracker processed **59.93 frames per second** without interpolation while playing a 1080p, 60 fps test video on a loop. Peak VRAM usage was **784.42 MB**.
 
 | Input and output mode | Tracked fps | UDP packets/s | Peak VRAM | Median latency | 95th percentile | Maximum |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -150,8 +154,8 @@ All three recordings feature one person and were used to tune the corrections. T
 
 ## Local control and privacy
 
-- Camera capture, sending and iPhone reception start off. **映像を隠す** hides the video while analysis continues. Use **トラッキング停止** to stop capture. Outputs carry numeric expressions and pose. Use unencrypted UDP only on trusted networks.
-- **外部操作** enables an authenticated local API. It is off by default. Connect only trusted clients because MCP clients can start capture and sending. [API and MCP setup and all 11 operations](docs/control.md)
+- Camera capture, sending and iPhone reception start off. **Hide video** hides the video while analysis continues. Use **Stop tracking** to stop capture. Outputs carry numeric expressions and pose. Use unencrypted UDP only on trusted networks.
+- **API** enables an authenticated local API. It is off by default. Connect only trusted clients because MCP clients can start capture and sending. [API and MCP setup and all 11 operations](docs/control.md)
 - `%LOCALAPPDATA%\GNMTracker` holds settings, logs and VTS credentials. Comparison CSVs and training files contain facial motion. For distribution, share the original setup EXE or ZIP with the matching `.sha256` file.
 
 ## License

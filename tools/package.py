@@ -13,7 +13,7 @@ sys.path.insert(0, str(ROOT))
 from src import bundled_mapper
 from tools.pack_head import pack_head
 
-VERSION = "0.52.1"
+VERSION = "0.52.2"
 DEST = ROOT / f"dist/GNMTracker-{VERSION}"
 ENV = Path(sys.prefix) / "Lib/site-packages"
 UPSTREAM = ROOT / "vendor/google-gnm"

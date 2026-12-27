@@ -19,6 +19,7 @@ from PySide6.QtGui import (
 )
 from PySide6.QtWidgets import QProgressBar, QSizePolicy, QWidget
 
+from .i18n import Localized, phrase, tr
 from .head import head_path, template_edges
 from .outputs import INDEX
 from .paths import MODELS
@@ -52,7 +53,7 @@ def text(
 ):
     p.setPen(QColor(color))
     p.setFont(font(size, bold, mono))
-    p.drawText(QRectF(*rect), align, title)
+    p.drawText(QRectF(*rect), align, tr(title))
 
 
 def logo(size):
@@ -173,12 +174,12 @@ class Viewfinder(QWidget):
                 msg = (
                     "顔を探しています"
                     if f.points is None
-                    else f"正面で無表情を保ってください   {int(f.progress * 100)}%"
+                    else phrase("正面で無表情を保ってください   {0}%", int(f.progress * 100))
                 )
                 if f.eyes and f.points is not None:
-                    msg = f"両目を閉じてください   {int(f.progress * 100)}%"
+                    msg = phrase("両目を閉じてください   {0}%", int(f.progress * 100))
                 if f.puffing and f.points is not None:
-                    msg = f"唇を閉じて両頬を膨らませてください   {int(f.progress * 100)}%"
+                    msg = phrase("唇を閉じて両頬を膨らませてください   {0}%", int(f.progress * 100))
                 p.setPen(Qt.PenStyle.NoPen)
                 p.setBrush(QColor(0, 0, 0, 222))
                 p.drawRoundedRect(QRectF((w - 320) / 2, h - 58, 320, 36), 9, 9)
@@ -263,7 +264,7 @@ class ChannelMeter(QProgressBar):
         p.end()
 
 
-class Signals(QWidget):
+class Signals(Localized, QWidget):
     items = (
         ("左まぶた", "eyeBlinkLeft"),
         ("右まぶた", "eyeBlinkRight"),
@@ -312,7 +313,7 @@ class Signals(QWidget):
         p.end()
 
 
-class Gaze(QWidget):
+class Gaze(Localized, QWidget):
     def __init__(self, levels):
         super().__init__()
         self.levels = levels
