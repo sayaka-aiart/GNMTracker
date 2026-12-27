@@ -4,6 +4,14 @@
 
 > **GNM Tracker is in beta and under active development.** Features and controls may change in future updates.
 
+## Download for Windows (0.52.1 Beta)
+
+**[⬇ Installer (recommended)](https://github.com/sayaka-aiart/GNMTracker/releases/download/v0.52.1/GNMTracker-0.52.1-Setup-x64.exe)** (EXE, 8.19 MB) · **[⬇ ZIP archive](https://github.com/sayaka-aiart/GNMTracker/releases/download/v0.52.1/GNMTracker-0.52.1-Windows-x64.zip)** (5.73 MB)
+
+Requires Windows 11 x64 and an NVIDIA GPU. First-time setup downloads about 6 GB of additional files. [Release notes and SHA-256 checksums](https://github.com/sayaka-aiart/GNMTracker/releases/tag/v0.52.1)
+
+---
+
 GNM Tracker follows one face in a webcam feed or video and sends expressions, gaze and head rotation to VTube Studio and VRM apps. It runs Google GNM on your PC to estimate 729 facial landmarks and 3D shape. An ordinary webcam is enough. The Windows interface is in Japanese.
 
 **Version 0.52.1** fixes setup failures caused by long file paths. Both packages download Visual C++ x64 from Microsoft only if required DLLs are missing. This step needs administrator approval.
