@@ -324,8 +324,8 @@ class Probe {
 """, encoding="ascii")
     subprocess.run([
         str(compiler), "/nologo", "/platform:x64", "/codepage:65001", "/main:Probe",
-        "/r:System.Windows.Forms.dll", "/r:System.IO.Compression.FileSystem.dll",
-        "/out:Probe.exe", str(probe), str(package.ROOT / "packaging/Launcher.cs"),
+        *package_windows.SETUP_REFERENCES, "/out:Probe.exe", str(probe),
+        *(str(package.ROOT / source) for source in package_windows.SETUP_SOURCES),
     ], cwd=tmp_path, check=True)
     subprocess.run([str(tmp_path / "Probe.exe")], cwd=tmp_path, check=True)
 

@@ -65,6 +65,34 @@ def test_language_round_trip_preserves_settings_and_camera(window):
         restored.close()
 
 
+@pytest.mark.parametrize("setup, expected", [("en", "en"), ("ja", "ja"), ("unknown", "ja")])
+def test_setup_language_initializes_only_an_unsaved_preference(window, setup, expected):
+    # A profile from before the language switch existed still carries user settings.
+    window.strength.setValue(121)
+    window.close()
+    prefs = window.prefs
+    old = json.loads(prefs.read_text(encoding="utf8"))
+    old.pop("language", None)
+    prefs.write_text(json.dumps(old), encoding="utf8")
+    first = app.Window(prefs.parent, default_language=setup)
+    try:
+        assert first.language == expected
+        assert first.start.text() == ("Start tracking" if expected == "en" else "トラッキング開始")
+        assert first.strength.value() == 121
+    finally:
+        first.close()
+    assert json.loads(prefs.read_text(encoding="utf8"))["language"] == expected
+
+    other = "ja" if expected == "en" else "en"
+    updated = app.Window(prefs.parent, default_language=other)
+    try:
+        assert updated.language == expected
+        updated.language_button.click()
+        assert updated.language == other
+    finally:
+        updated.close()
+
+
 def test_switch_keeps_comparison_and_emits_no_tracking_commands(window, monkeypatch):
     w = window
     w.source.setCurrentIndex(1)

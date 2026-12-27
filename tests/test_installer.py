@@ -1,6 +1,10 @@
 """Installer input validation and native-model path regressions."""
 import importlib.util
+import os
+import re
 import shutil
+import subprocess
+from pathlib import Path
 from types import SimpleNamespace
 from zipfile import ZipFile
 
@@ -29,6 +33,86 @@ def test_installer_payload(tmp_path):
     assert (target / "GNMTracker.exe").is_file()
     assert "licenses/LGPL-3.0.txt" in files
     assert not (target / "runtime").exists()
+
+
+@pytest.mark.parametrize("language, suffix", [("ja", ""), ("en", ".en")])
+def test_localized_terms_include_original_notices(language, suffix):
+    root = build_installer.ROOT
+    terms = package_windows.setup_terms(root, language)
+    assert package_windows.SETUP_TERMS[language] in package_windows.FILES
+    for doc in (f"RUNTIME{suffix}.md", f"THIRD_PARTY{suffix}.md"):
+        assert doc in package_windows.FILES
+        assert (root / doc).read_text(encoding="utf8").splitlines()[0].lstrip("# ") in terms
+    assert "https://www.qt.io/" in terms
+    for name in ("NOTICE", "LICENSE",
+                 "licenses/GNM.txt", "licenses/YuNet.txt", "licenses/LGPL-3.0.txt", "licenses/GPL-3.0.txt"):
+        assert name in package_windows.FILES
+        assert (root / name).read_text(encoding="utf8") in terms
+    if language == "en":
+        assert "Start setup" in terms and "View terms" in terms
+        assert not re.search("[ぁ-んァ-ヶ一-龠]", terms)
+    else:
+        assert "セットアップ開始" in terms and "利用条件を読む" in terms
+
+
+def test_wizard_has_both_translations_for_every_message():
+    script = (build_installer.ROOT / "packaging/windows.iss").read_text(encoding="utf-8-sig")
+    assert "ShowLanguageDialog=yes" in script
+    # Language-specific font settings are not message keys.
+    messages = script.split("[Messages]", 1)[1].split("[Tasks]", 1)[0]
+    ja = dict(re.findall(r"^japanese\.(\w+)=(.+)$", messages, re.M))
+    en = dict(re.findall(r"^english\.(\w+)=(.+)$", messages, re.M))
+    assert ja.keys() == en.keys()
+    used = set(re.findall(r"CustomMessage\('(\w+)'\)|\{cm:(\w+)\}", script))
+    assert {a or b for a, b in used} == en.keys() - {
+        "WelcomeLabel1", "WelcomeLabel2", "LicenseLabel3", "FinishedLabel", "FinishedLabelNoIcons"}
+    for key, text in en.items():
+        assert not re.search("[ぁ-んァ-ヶ一-龠]", text)
+        assert sorted(re.findall(r"%\d", text)) == sorted(re.findall(r"%\d", ja[key]))
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows Forms launcher")
+def test_zip_prompt_changes_language_before_any_download(tmp_path):
+    compiler = Path(os.environ["SystemRoot"]) / "Microsoft.NET/Framework64/v4.0.30319/csc.exe"
+    if not compiler.is_file():
+        pytest.skip("The Windows launcher compiler is unavailable")
+    probe = tmp_path / "CheckSetup.cs"
+    probe.write_text(r"""
+using System;
+using System.IO;
+using System.Linq;
+using System.Windows.Forms;
+class CheckSetup {
+    [STAThread] static void Main() {
+        using (var form = new FirstRun(Launcher.Title)) {
+            var selector = (ComboBox)form.Controls["language"];
+            foreach (var english in new[] {true, false, true}) {
+                selector.SelectedIndex = english ? 1 : 0;
+                var labels = form.Controls.OfType<Button>().Select(c => c.Text).ToArray();
+                var expected = english ? new[] {"View terms", "Start setup", "Cancel"}
+                                       : new[] {"利用条件を読む", "セットアップ開始", "キャンセル"};
+                if (!labels.SequenceEqual(expected) || Launcher.English != english)
+                    throw new Exception("Untranslated setup action");
+                foreach (var stage in new[] {"VCRUNTIME", "PYTHON", "PKG [2/41] example.whl",
+                    "TRANSFER 54", "MODEL [2/10] head", "CONVERTER [1/3] test", "GPU 1",
+                    "REUSE models", "TEST", "DONE"}) {
+                    string status = FirstRun.Stage(stage);
+                    if (String.IsNullOrEmpty(status) || status.Any(c => c > 127) == english)
+                        throw new Exception("Incorrect stage translation " + stage);
+                }
+            }
+            if (form.CancelButton == null || form.AcceptButton != null || Directory.Exists("runtime"))
+                throw new Exception("Language change must not start setup");
+        }
+    }
+}
+""", encoding="utf8")
+    subprocess.run([
+        str(compiler), "/nologo", "/platform:x64", "/codepage:65001", "/main:CheckSetup",
+        *package_windows.SETUP_REFERENCES, "/out:CheckSetup.exe", str(probe),
+        *(str(build_installer.ROOT / name) for name in package_windows.SETUP_SOURCES),
+    ], cwd=tmp_path, check=True)
+    subprocess.run([str(tmp_path / "CheckSetup.exe")], cwd=tmp_path, check=True, timeout=30)
 
 
 def test_installer_rejects_other_data_in_place_of_bundled_mapper(tmp_path):

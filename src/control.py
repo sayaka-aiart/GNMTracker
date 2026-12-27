@@ -207,7 +207,7 @@ class Control(QObject):
                 "sources": [
                     {"id": i, "name": s.name, "camera": s.camera} for i, s in enumerate(w.sources)
                 ],
-                "presets": PRESET_IDS,
+                "presets": tuple(mode for mode in PRESET_IDS if mode in w.available_presets),
                 "outputs": OUTPUT_IDS,
                 "fps": FPS,
             }
@@ -251,6 +251,8 @@ class Control(QObject):
         w = self.window
         if key == "set_input":
             require(not w.worker, "Stop tracking before changing input")
+            if "preset" in args:
+                require(args["preset"] in w.available_presets, "Enable this preset under Models first")
             if "source" in args:
                 require(args["source"] < len(w.sources), "Unknown source, refresh gnm_sources")
                 w.source.setCurrentIndex(args["source"])

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Compiled together with Launcher.cs. Only the installer uses this console entry point.
+// Share the setup process and progress events between the installer and ZIP launcher.
 using System;
 using System.Diagnostics;
 using System.IO;
@@ -19,7 +19,7 @@ internal static class SetupBridge
     [DllImport("nvcuda.dll"), DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     static extern int cuDeviceGetAttribute(out int value, int attribute, int device);
 
-    static int Probe()
+    internal static int Probe()
     {
         int device, major, minor, version;
         var name = new StringBuilder(256);
@@ -34,39 +34,35 @@ internal static class SetupBridge
         return version < 13000 ? 4 : 0;
     }
 
-    static void Forward(string line)
+    static void Forward(string line, Action<string> report)
     {
         if (line == null) return;
         if (line.StartsWith("MODEL ") || line.StartsWith("CONVERTER ") || line.StartsWith("REUSE "))
-            Console.WriteLine(line);
+            report(line);
         else if (line.StartsWith("[") && line.Contains("] ") && line.Contains("/"))
-            Console.WriteLine("PKG " + line);
-        else if (line.StartsWith("Building TensorRT engines")) Console.WriteLine("GPU 1");
-        else if (line.StartsWith("edge ready") || (line.StartsWith("Existing ") && line.Contains(@"\edge\")))
-            Console.WriteLine("GPU 2");
-        else if (line.StartsWith("Building GMR with weight streaming")) Console.WriteLine("GPU 3");
-        else if (line.StartsWith("Built ") && line.Contains(@"\gmr_stream\") ||
-                 line.StartsWith("Existing ") && line.Contains(@"\gmr_stream\"))
-            Console.WriteLine("GPU 4");
-        else if (line.StartsWith("Testing all five")) Console.WriteLine("TEST");
+            report("PKG " + line);
+        else if (line.StartsWith("Building TensorRT engines")) report("GPU 1");
+        else if (line.StartsWith("edge ready") || line.StartsWith("Building GMR with weight streaming"))
+            report("GPU 2");
+        else if (line.StartsWith("Testing tracking modes")) report("TEST");
     }
 
-    static int Install()
+    internal static int Install(Action<string> report)
     {
         Directory.CreateDirectory("runtime");
         using (Launcher.BeginSetup())
         {
-            Console.WriteLine("VCRUNTIME");
+            Launcher.SaveLanguage();
+            report("VCRUNTIME");
             try
             {
                 if (!Launcher.PrepareVisualCpp()) return 8;
             }
-            catch (IOException error)
+            catch (IOException)
             {
-                Console.Error.WriteLine(error.Message);
                 return 7;
             }
-            Console.WriteLine("PYTHON");
+            report("PYTHON");
             Launcher.PreparePython(false);
             var info = new ProcessStartInfo(Launcher.Python,
                                             "-u packaging/setup_runtime.py");
@@ -83,7 +79,7 @@ internal static class SetupBridge
                 file.AutoFlush = true;
                 var log = TextWriter.Synchronized(file);
                 process.OutputDataReceived += (sender, e) => {
-                    if (e.Data != null) { log.WriteLine(e.Data); Forward(e.Data); }
+                    if (e.Data != null) { log.WriteLine(e.Data); Forward(e.Data, report); }
                 };
                 int last = -1;
                 process.ErrorDataReceived += (sender, e) => {
@@ -97,18 +93,18 @@ internal static class SetupBridge
                         && percent != last)
                     {
                         last = percent;
-                        Console.WriteLine("TRANSFER " + percent);
+                        report("TRANSFER " + percent);
                     }
                 };
                 process.Start();
                 process.BeginOutputReadLine();
                 process.BeginErrorReadLine();
-                while (!process.WaitForExit(4000)) Console.WriteLine("TICK");
+                while (!process.WaitForExit(4000)) report("TICK");
                 process.WaitForExit();
                 if (process.ExitCode != 0 || !File.Exists(@"runtime\ready")) return 6;
             }
         }
-        Console.WriteLine("DONE");
+        report("DONE");
         return 0;
     }
 
@@ -118,13 +114,17 @@ internal static class SetupBridge
         try
         {
             if (args.Length == 1 && args[0] == "--probe") return Probe();
-            if (args.Length == 1 && args[0] == "--setup" && File.Exists(@"packaging\windows.lock"))
-                return Install();
+            if (args.Length == 2 && args[0] == "--setup" && (args[1] == "en" || args[1] == "ja")
+                && File.Exists(@"packaging\windows.lock"))
+            {
+                Launcher.English = args[1] == "en";
+                return Install(Console.WriteLine);
+            }
             return 1;
         }
         catch (Exception e)
         {
-            if (args.Length == 1 && args[0] == "--setup" && Directory.Exists("runtime"))
+            if (args.Length == 2 && args[0] == "--setup" && Directory.Exists("runtime"))
                 File.AppendAllText(@"runtime\installer.log", e + Environment.NewLine);
             Console.Error.WriteLine(e.Message);
             return 5;

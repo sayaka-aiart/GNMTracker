@@ -1,4 +1,4 @@
-"""Create the per-user Japanese installer from a verified public Windows ZIP."""
+"""Create the per-user Japanese and English installer from a verified public Windows ZIP."""
 import hashlib
 import os
 import shutil
@@ -11,7 +11,7 @@ from pathlib import Path, PurePosixPath
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from src import bundled_mapper
-from tools.package_windows import NAME, validate
+from tools.package_windows import NAME, SETUP_REFERENCES, SETUP_SOURCES, SETUP_TERMS, setup_terms, validate
 
 VERSION = NAME.split("-")[1]
 OUTPUT = f"GNMTracker-{VERSION}-Setup-x64.exe"
@@ -104,7 +104,8 @@ def wizard_art(stage):
 def stage_files(stage, archive):
     payload = stage / "payload"
     files = extract(archive, payload)
-    for name in ("packaging/Launcher.cs", "packaging/setup_runtime.py", "packaging/windows.lock",
+    for name in (*SETUP_SOURCES, "RUNTIME.md", "RUNTIME.en.md", "THIRD_PARTY.md", "THIRD_PARTY.en.md",
+                 "packaging/setup_runtime.py", "packaging/windows.lock",
                  "packaging/models.lock", "packaging/converter.lock", "packaging/builders.lock"):
         if (ROOT / name).read_bytes() != (payload / name).read_bytes():
             raise ValueError("Rebuild the Windows ZIP with tools/package.py first: " + name)
@@ -112,23 +113,12 @@ def stage_files(stage, archive):
     compiler = Path(os.environ["SystemRoot"]) / "Microsoft.NET/Framework64/v4.0.30319/csc.exe"
     subprocess.run([
         str(compiler), "/nologo", "/target:exe", "/platform:x64", "/codepage:65001",
-        "/main:SetupBridge", "/r:System.Windows.Forms.dll", "/r:System.IO.Compression.FileSystem.dll",
-        "/out:" + str(stage / "SetupBridge.exe"), str(payload / "packaging/Launcher.cs"),
-        str(ROOT / "packaging/SetupBridge.cs"),
+        "/main:SetupBridge", *SETUP_REFERENCES, "/out:" + str(stage / "SetupBridge.exe"),
+        *(str(payload / source) for source in SETUP_SOURCES),
     ], check=True)
-    terms = """GNM Tracker  """ + VERSION + """
-
-初回はGoogle GNM・OpenCV YuNetのモデル、Python、NVIDIA TensorRT・CUDA、Qt for Python（LGPLv3）、TensorFlowなどを各配布元から取得します。インストール前に各提供元の条件をご確認ください。
-Microsoft Visual C++ x64 の実行ファイルが不足している場合は、Microsoft から再頒布可能パッケージを取得してインストールします。この操作には管理者の承認が必要です。Windows 共通のコンポーネントのため、本アプリを削除しても残ります。
-モデルと実行ライブラリは同じWindowsユーザーの対応版で共有します。アンインストール後も共有データ、設定とキャリブレーションは残ります。共有データの削除方法はRUNTIME.mdに記載しています。
-
-"""
-    runtime = (payload / "RUNTIME.md").read_text(encoding="utf8")
-    terms += runtime[runtime.index("## NVIDIA"):]
-    for name in ["THIRD_PARTY.md", "NOTICE", "LICENSE", "licenses/GNM.txt", "licenses/YuNet.txt",
-                 "licenses/LGPL-3.0.txt", "licenses/GPL-3.0.txt"]:
-        terms += "\n\n" + name + "\n\n" + (payload / name).read_text(encoding="utf8")
-    (stage / "terms.txt").write_text(terms, encoding="utf-8-sig")
+    for language, name in SETUP_TERMS.items():
+        if (payload / name).read_text(encoding="utf-8-sig") != setup_terms(ROOT, language):
+            raise ValueError("Rebuild the Windows ZIP with the current terms: " + name)
     dirs = sorted({PurePosixPath(p).parent for p in files if p.startswith("vendor/") and p.endswith(".py")})
     (stage / "vendor-cache.iss").write_text(
         "".join('Type: filesandordirs; Name: "{app}\\' + str(p).replace("/", "\\") +

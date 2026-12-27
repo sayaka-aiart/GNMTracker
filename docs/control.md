@@ -58,7 +58,7 @@ Invoke-RestMethod "$base/set_tuning" -Method Post -Headers $headers -ContentType
 | `gnm_set_tuning` | POST `set_tuning` | 例 `{"smooth":38,"strength":110,"gains":{"jawOpen":120}}`。整数で順に 0～100、10～250、0～300。1項目から指定可能 |
 | `gnm_set_mapper` | POST `set_mapper` | `{"mode":"bundled"}` 同梱、`standard` 標準、`personal` 読み込み済みまたは保存済みの個人用の採用項目。起動時の選択は維持 |
 
-- 推論は `edge`、`large`、`full`、`compact`、`fast`。追跡上限は 60 / 30 / 20 fps。カメラの一覧更新後は ID を再確認してください。
+- 推論は `gnm_sources` の `presets` にあるものだけ選べます。配布版の新規導入時は `edge` のみです。「モデル管理」で `compact` を表示するか、`large`、`full`、`fast` を追加してから一覧を再取得してください。追跡上限は 60 / 30 / 20 fps。カメラの一覧更新後は ID を再確認してください。
 - 出力は `vbridger`（表情強調）、`ifacial`、`vbridger_standard`、`vts`（直接）、`combined`（併用）、`vmc`。送信先や VTS の初回認証は画面で設定してください。
 - 開始・停止・基準登録は非同期です。`tracking` は `stopped`、`waiting`、`running`、`stopping`、`error`。送信開始は `can_send`、基準登録は `face` が true になってから行います。`sending` は送信スイッチの状態です。受信側での反映も確認してください。閉眼と両頬は正面登録後に実行し、`calibration.pending` と各登録フラグを確認します。
 - `latency_ms` は入力取得から解析完了までの時間です。`vram_mib` は Windows が報告するアプリの専用 GPU メモリ合計です。約1秒間キャッシュし、取得できない場合は null です。

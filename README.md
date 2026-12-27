@@ -4,19 +4,26 @@
 
 > **GNM Trackerは開発中のベータ版です。** 今後の更新で機能や操作方法が変わる場合があります。
 
-## Windows版をダウンロード（0.52.2 Beta）
+## Windows版をダウンロード（0.52.4 Beta）
 
-**[⬇ インストーラー版（推奨）](https://github.com/sayaka-aiart/GNMTracker/releases/download/v0.52.2/GNMTracker-0.52.2-Setup-x64.exe)**（EXE・8.2 MB）　**[⬇ ZIP版](https://github.com/sayaka-aiart/GNMTracker/releases/download/v0.52.2/GNMTracker-0.52.2-Windows-x64.zip)**（5.8 MB）
+**[⬇ インストーラー版（推奨）](https://github.com/sayaka-aiart/GNMTracker/releases/download/v0.52.4/GNMTracker-0.52.4-Setup-x64.exe)**（EXE・8.3 MB）　**[⬇ ZIP版](https://github.com/sayaka-aiart/GNMTracker/releases/download/v0.52.4/GNMTracker-0.52.4-Windows-x64.zip)**（5.8 MB）
 
-Windows 11 x64・NVIDIA GPU向けです。初回は約6 GBの追加ダウンロードが必要です。 [リリースノートとSHA-256](https://github.com/sayaka-aiart/GNMTracker/releases/tag/v0.52.2)
+Windows 11 x64・NVIDIA GPU向けです。新規セットアップ時の通信量は約5 GBです。 [リリースノートとSHA-256](https://github.com/sayaka-aiart/GNMTracker/releases/tag/v0.52.4)
 
 ---
 
 Webカメラや動画に映る1人の顔を追跡し、表情・視線・頭の向きをVTube StudioやVRMアプリに送るWindowsアプリです。Google GNMで顔の729点と3D形状をPC内で推定します。iPhoneや深度カメラなしで使えます。
 
-**0.52.2の新機能　英語表示**　画面右上の **English** で英語に、**日本語** で日本語に戻せます。追跡や送信を続けたまま切り替えられ、次回起動時も選択が残ります。インストーラーと初回セットアップの案内は日本語です。
+## 0.52.4 Beta の変更点
 
-0.52.1では、初回セットアップ中に長いファイル名で展開が止まる問題を修正しました。EXE版とZIP版の両方で、必要なDLLがない場合だけMicrosoftからVisual C++ x64を取得します。その際は管理者の承認が必要です。
+インストーラーとZIP版の初回セットアップで、日本語と英語を選べるようになりました。新規導入時の推論モデルは **軽量 · Edge** だけです。旧版で導入済みの対応モデルは引き継ぎます。
+
+ほかのモードを使うときは追跡を止め、**映像入力 → モデル管理** を開きます。
+
+- **最小VRAM · Edge** はチェックを入れるだけで選べます。同じファイルを使い、GPUメモリを節約する分だけ遅延が増えます。
+- **速度優先・毎フレーム · Edge** と **高精度 · ViT-L** は必要なものだけ追加ダウンロードできます。高精度を先に追加すると、速度優先と毎フレームも使えます。
+
+初回はセットアップで選んだ言語で起動します。すでに本体で選んだ言語があればそちらを優先します。追跡中でも、画面右上の **English** または **日本語** で切り替えられます。
 
 0.52から、VPOYOで口を閉じて笑ったときに、唇の中央が上がりすぎて口角の動きが見えにくくなるのを抑えます。
 
@@ -24,25 +31,25 @@ Webカメラや動画に映る1人の顔を追跡し、表情・視線・頭の�
 
 *Google LLC（GNM Team）の合成デモを使った1080p・60 fpsのテスト動画。映像を隠し、外部送信を停止した状態です。画面の数値は撮影時点の値です。*
 
-## インストール
+## Windows版のインストール
 
 Windows 11 x64、Compute Capability 7.5以上のNVIDIA GPU、CUDA 13対応ドライバーが必要です。GeForce RTX 4070で動作を確認しています。
 
-GitHubの **Releases → v0.52.2 → Assets** から、次のどちらか1つをダウンロードしてください。初めての方にはインストーラー版をおすすめします。`Source code (zip)` は開発用のソース一式です。
+GitHubの **Releases → v0.52.4 → Assets** から、次のどちらか1つをダウンロードしてください。初めての方にはインストーラー版をおすすめします。`Source code (zip)` は開発用のソース一式です。
 
 | 配布ファイル | 導入方法 |
 | --- | --- |
-| `GNMTracker-0.52.2-Setup-x64.exe` | GPUと利用条件を確認し、専用フォルダーにインストールします。スタートメニューから起動できます。 |
-| `GNMTracker-0.52.2-Windows-x64.zip` | 書き込み可能な新しいフォルダーにすべて展開します。`GNMTracker.exe` を開き、初回の確認で「はい」を選びます。 |
+| `GNMTracker-0.52.4-Setup-x64.exe` | 言語を選び、GPUと利用条件を確認して専用フォルダーにインストールします。スタートメニューから起動できます。 |
+| `GNMTracker-0.52.4-Windows-x64.zip` | 書き込み可能な新しいフォルダーにすべて展開します。`GNMTracker.exe` を開き、言語を選んで「利用条件を読む」で内容を確認し、「セットアップ開始」を押します。 |
 
 配布ファイルはコード署名していません。ダウンロード先でPowerShellを開き、選んだファイルの行を実行してください。表示されたハッシュが、対応する `.sha256` ファイルの先頭64桁と一致することを確認できます。
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\GNMTracker-0.52.2-Setup-x64.exe
-Get-FileHash -Algorithm SHA256 .\GNMTracker-0.52.2-Windows-x64.zip
+Get-FileHash -Algorithm SHA256 .\GNMTracker-0.52.4-Setup-x64.exe
+Get-FileHash -Algorithm SHA256 .\GNMTracker-0.52.4-Windows-x64.zip
 ```
 
-どちらも初回にモデルと実行ライブラリを約6 GBダウンロードし、SHA-256を照合して、このPC用のエンジンを作成します。変換には数分以上かかります。システムドライブに20 GB以上の空きを推奨します。
+両版とも初回は必要なモデルとライブラリを取得し、SHA-256を照合して、このPC用のエンジンを作成します。Visual C++ x64が不足している場合はMicrosoftから取得し、管理者の承認を求めます。変換には数分以上かかります。システムドライブに20 GB以上の空きを推奨します。
 
 対応するバージョン間で `%LOCALAPPDATA%\GNMTracker\shared` を再利用します。アンインストール後も共有データと設定は残ります。[取得先・利用条件・中断時の再開方法](RUNTIME.md)
 

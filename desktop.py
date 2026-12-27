@@ -96,7 +96,15 @@ def check(ui):
         report["window"] = w.windowTitle()
         report["cameras_found"] = sum(s.camera for s in w.sources)
         report["av"] = importlib.import_module("av").__version__
+        presets = {mode for mode, _, _ in ui.PRESETS}
+        if "GNM_TEST_PRESETS" in os.environ:
+            selected = set(os.environ["GNM_TEST_PRESETS"].split(","))
+            if not selected or not selected <= presets:
+                raise RuntimeError("Invalid tracking modes for self-test")
+            presets = selected
         for mode, _, _ in ui.PRESETS:
+            if mode not in presets:
+                continue
             t = tracker.Tracker(mode)
             cap = tracker.cv2.VideoCapture(str(ui.SAMPLES[0]))
             ok, im = cap.read()
@@ -152,9 +160,11 @@ def check(ui):
 
 def run():
     LOG.mkdir(parents=True, exist_ok=True)
-    log = (LOG / "startup-v052.log").open("w", encoding="utf-8", buffering=1)
-    sys.stdout = sys.stderr = log
     test = "--self-test" in sys.argv
+    # A model download can run the smoke test while the main window is open.
+    setup_test = test and "GNM_TEST_PRESETS" in os.environ and not os.environ.get("GNM_MANAGED_MODELS")
+    path = ROOT / "runtime/setup.log" if setup_test else LOG / "startup-v052.log"
+    sys.stdout = sys.stderr = path.open("a" if setup_test else "w", encoding="utf-8", buffering=1)
     try:
         if getattr(sys, "frozen", False):
             paths = importlib.import_module("src.paths")

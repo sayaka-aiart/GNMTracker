@@ -1,6 +1,7 @@
 """Build the Windows bootstrap ZIP with only the reviewed CPU expression Mapper."""
 import hashlib
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -17,12 +18,16 @@ VENDORS = {
     "google-gnm": "69a73d4e70c0daacdb2af9e71cc8e52260868781",
     "gnm-live": "60e15f7dd43aa30675a88060b123829c7febedc4",
 }
+SETUP_SOURCES = ("packaging/Launcher.cs", "packaging/FirstRun.cs", "packaging/SetupBridge.cs")
+SETUP_REFERENCES = ("/r:System.Windows.Forms.dll", "/r:System.Drawing.dll",
+                    "/r:System.IO.Compression.FileSystem.dll")
+SETUP_TERMS = {"ja": "packaging/terms-ja.txt", "en": "packaging/terms-en.txt"}
 FILES = (
     *package.PUBLIC_FILES, "desktop.py", "tools/download.py", "tools/build.py", "tools/convert_large.py",
     "src/tracker.py", "src/tongue.py", "src/vmc.py", "src/vmc_ui.py",
-    "src/i18n.py", "src/english.py",
+    "src/i18n.py", "src/english.py", "src/model_sets.py", "src/model_ui.py",
     "tools/finish_conversion.py", "tools/pack_head.py",
-    "packaging/Launcher.cs", "packaging/setup_runtime.py", "packaging/windows.lock",
+    *SETUP_SOURCES, *SETUP_TERMS.values(), "packaging/setup_runtime.py", "packaging/windows.lock",
     "packaging/runtime.txt", "packaging/models.lock", "packaging/converter.lock",
     "packaging/builders.lock", "GNMTracker.exe",
 )
@@ -42,9 +47,9 @@ def compile_launcher(dest):
             raise RuntimeError("Cannot generate the application icon")
     subprocess.run([
         str(csc), "/nologo", "/target:winexe", "/platform:x64", "/codepage:65001",
-        "/r:System.Windows.Forms.dll", "/r:System.IO.Compression.FileSystem.dll",
+        "/main:Launcher", *SETUP_REFERENCES,
         "/win32icon:" + str(icon), "/out:" + str(dest / "GNMTracker.exe"),
-        str(ROOT / "packaging/Launcher.cs"),
+        *(str(ROOT / source) for source in SETUP_SOURCES),
     ], check=True)
 
 
@@ -105,11 +110,28 @@ def validate(names):
             raise ValueError(f"Unexpected runtime or file: {name}")
 
 
+def setup_terms(root, language):
+    """Both pre-Python interfaces read the same plain text, including original licenses."""
+    suffix = {"ja": "", "en": ".en"}[language]
+    parts = []
+    for name in (f"RUNTIME{suffix}.md", f"THIRD_PARTY{suffix}.md"):
+        text = (root / name).read_text(encoding="utf8")
+        text = re.sub(r"(?m)^#{1,3} ", "", text.replace("**", "").replace("`", ""))
+        text = re.sub(r"\[([^\]]+)\]\(([^)]+)\)", r"\1 (\2)", text)
+        parts.append(text.strip())
+    for name in ("NOTICE", "LICENSE", "licenses/GNM.txt", "licenses/YuNet.txt",
+                 "licenses/LGPL-3.0.txt", "licenses/GPL-3.0.txt"):
+        parts.extend((name, (root / name).read_text(encoding="utf8")))
+    return "\n\n".join(parts)
+
+
 def assemble(dest):
     dest.mkdir()
     for filename in sorted(set(FILES).union(app_files())):
-        if filename != "GNMTracker.exe":
+        if filename != "GNMTracker.exe" and filename not in SETUP_TERMS.values():
             package.copy(ROOT / filename, dest / filename)
+    for language, name in SETUP_TERMS.items():
+        (dest / name).write_text(setup_terms(dest, language), encoding="utf-8-sig")
     bundled_mapper.verify((dest / bundled_mapper.FILE).read_bytes())
     compile_launcher(dest)
     package.copy_area(dest)

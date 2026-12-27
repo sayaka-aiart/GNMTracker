@@ -13,7 +13,7 @@ sys.path.insert(0, str(ROOT))
 from src import bundled_mapper
 from tools.pack_head import pack_head
 
-VERSION = "0.52.2"
+VERSION = "0.52.4"
 DEST = ROOT / f"dist/GNMTracker-{VERSION}"
 ENV = Path(sys.prefix) / "Lib/site-packages"
 UPSTREAM = ROOT / "vendor/google-gnm"
@@ -59,9 +59,11 @@ PUBLIC_FILES = (
     "LICENSE",
     "NOTICE",
     "RUNTIME.md",
+    "RUNTIME.en.md",
     "licenses/LGPL-3.0.txt",
     "licenses/GPL-3.0.txt",
     "THIRD_PARTY.md",
+    "THIRD_PARTY.en.md",
     "licenses/GNM.txt",
     "licenses/YuNet.txt",
     "README.md",

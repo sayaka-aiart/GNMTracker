@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import copy
 import json
+import os
 import sys
 import time
 import traceback
@@ -26,7 +27,8 @@ from PySide6.QtWidgets import (
 )
 
 from .i18n import CheckBox, Message, joined, literal, phrase, retranslate, set_language, status, tr
-from .paths import CONFIG, LEGACY_CONFIG, SAMPLES, modules
+from .model_sets import active_presets, managed
+from .paths import CONFIG, LEGACY_CONFIG, MODELS, SAMPLES, modules
 
 modules()
 import numpy as np
@@ -119,9 +121,9 @@ def latency_tip(samples, now):
 
 
 class Window(QMainWindow):
-    def __init__(self, config_dir=CONFIG):
+    def __init__(self, config_dir=CONFIG, *, default_language=None):
         super().__init__()
-        self.setWindowTitle("GNM Tracker 0.52.2  •  GNM Head")
+        self.setWindowTitle("GNM Tracker 0.52.4  •  GNM Head")
         self.setWindowIcon(QIcon(logo(96)))
         self.resize(1280, 800)
         self.setMinimumSize(945, 620)
@@ -217,7 +219,8 @@ class Window(QMainWindow):
                 self.cfg = data
             except (ValueError, KeyError, TypeError, OSError, AttributeError):
                 traceback.print_exc()
-        self.language = set_language(self.cfg.get("language"))
+        saved = self.cfg.get("language")
+        self.language = set_language(saved if saved in ("ja", "en") else default_language)
         self.profile = Profile()
         self.worker = None
         self.mapper_override = None
@@ -276,7 +279,7 @@ class Window(QMainWindow):
         self.control_button.setToolTip("ローカルAPI と MCP の設定")
         self.language_button = button(Message("English", "日本語"), "", self.switch_language)
         self.language_button.setToolTip("表示言語を切り替え")
-        self.version_tag = label("    FACE TRACKING   /   0.52.2", "tag")
+        self.version_tag = label("    FACE TRACKING   /   0.52.4", "tag")
         self.compare_button.setIcon(icon("phone"))
         header = row(
             brand,
@@ -354,6 +357,10 @@ class Window(QMainWindow):
         self.preset = combo([label_ for _, label_, _ in PRESETS])
         for i, (_, _, description) in enumerate(PRESETS):
             self.preset.set_item_tip(i, description)
+        self.model_button = button(Message("モデル管理", "Models"), "", self.manage_models)
+        self.model_button.setVisible(managed())
+        self.show_compact = bool(self.cfg.get("show_compact", self.cfg.get("preset") == 3))
+        self.refresh_presets()
         self.limit = combo(["60 fps", "30 fps", "20 fps"])
         self.inference = label("", "micro")
         self.inference.setToolTip(
@@ -365,7 +372,7 @@ class Window(QMainWindow):
             "実追跡の上限です。60 fps 入力では「軽量 · Edge」と追跡上限「60 fps」を推奨します。"
         )
         b.addWidget(self.preset)
-        b.addLayout(row(label("追跡上限"), None, self.limit))
+        b.addLayout(row(self.model_button, None, label("追跡上限"), self.limit))
         left.addWidget(rule())
         self.clear = action("reset", "登録を解除", self.clear_ref)
         b = section(2, "基準の登録", self.clear)
@@ -611,6 +618,29 @@ class Window(QMainWindow):
             self.preview_title.setVisible(self.width() >= 1040)
             self.version_tag.setVisible(self.width() >= 1100)
 
+    def refresh_presets(self):
+        # Preserve stable indices for settings, calibration and the local API.
+        self.available_presets = active_presets(MODELS, self.show_compact)
+        for i, (mode, _, _) in enumerate(PRESETS):
+            enabled = mode in self.available_presets
+            self.preset.model().item(i).setEnabled(enabled)
+            self.preset.view().setRowHidden(i, not enabled)
+        if PRESETS[self.preset.currentIndex()][0] not in self.available_presets:
+            self.preset.setCurrentIndex(0)
+
+    def manage_models(self):
+        if self.worker or not managed():
+            return
+        from .model_ui import ModelDialog
+
+        dialog = ModelDialog(self)
+        dialog.exec()
+        self.show_compact = dialog.compact.isChecked()
+        self.cfg["show_compact"] = self.show_compact
+        self.refresh_presets()
+        self.schedule()
+        dialog.deleteLater()
+
     def restore_controls(self):
         for name in ("format", "limit", "preset", "mode"):
             cb = getattr(self, name)
@@ -619,7 +649,11 @@ class Window(QMainWindow):
                 idx = cb.findData("corners")
             elif name == "mode" and self.cfg.get("direct_output") is True:
                 idx = cb.findData("direct")
-            cb.setCurrentIndex(idx if isinstance(idx, int) and idx in range(cb.count()) else 0)
+            if not isinstance(idx, int) or idx not in range(cb.count()):
+                idx = 0
+            if name == "preset" and PRESETS[idx][0] not in self.available_presets:
+                idx = 0
+            cb.setCurrentIndex(idx)
             cb.currentIndexChanged.connect(self.schedule)
         self.legacy.setChecked(bool(self.cfg.get("legacy", False)))
         self.legacy.toggled.connect(self.schedule)
@@ -871,6 +905,7 @@ class Window(QMainWindow):
 
     def save(self):
         self.cfg.update(
+            language=self.language,
             geometry_keys=self.geometry_keys,
             geo=self.geo.isChecked(),
             corner_output=self.mode.currentData() == "corners",
@@ -1105,7 +1140,7 @@ class Window(QMainWindow):
         self.start.setObjectName("stop" if active else "primary")
         self.start.style().unpolish(self.start)
         self.start.style().polish(self.start)
-        for c in (self.source, self.reload, self.browse, self.preset, self.limit):
+        for c in (self.source, self.reload, self.browse, self.preset, self.model_button, self.limit):
             c.setEnabled(not active)
         for c in (self.format, self.legacy, self.exposure):
             c.setEnabled(not active and bool(self.current() and self.current().camera))
@@ -1145,6 +1180,12 @@ class Window(QMainWindow):
         source = self.current()
         if source is None:
             return
+        preset = PRESETS[self.preset.currentIndex()][0]
+        if preset not in active_presets(MODELS, self.show_compact):
+            self.refresh_presets()
+            self.note(Message("モデル管理で使用できるモデルを確認してください。",
+                              "Check available models under Models."), True)
+            return
         self.error = ""
         self.running(True)
         self.badge.setText("準備中")
@@ -1158,7 +1199,7 @@ class Window(QMainWindow):
                 legacy=self.legacy.isChecked(),
                 exposure=self.profile.camera_exposure if source.camera else 0,
             ),
-            PRESETS[self.preset.currentIndex()][0],
+            preset,
             self.profile,
             limit=[60, 30, 20][self.limit.currentIndex()],
         )
@@ -1357,7 +1398,8 @@ def create_app():
 
 def main():
     app = create_app()
-    window = Window()
+    # Only the packaged launcher supplies this fallback. Never override a saved choice.
+    window = Window(default_language=os.environ.get("GNM_SETUP_LANGUAGE"))
     screen = window.screen().availableGeometry()
     window.resize(min(screen.width() - 32, 1280), min(screen.height() - 46, 800))
     window.show()

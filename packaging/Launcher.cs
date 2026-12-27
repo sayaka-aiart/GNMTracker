@@ -2,6 +2,7 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Globalization;
 using System.IO.Compression;
 using System.Reflection;
 using System.Security.Cryptography;
@@ -10,13 +11,35 @@ using System.Windows.Forms;
 
 [assembly: AssemblyTitle("GNM Tracker")]
 [assembly: AssemblyProduct("GNM Tracker")]
-[assembly: AssemblyVersion("0.52.2.0")]
+[assembly: AssemblyVersion("0.52.4.0")]
 
 internal static class Launcher
 {
-    const string Title = "GNM Tracker 0.52.2";
+    internal const string Title = "GNM Tracker 0.52.4";
     const string PythonUrl = "https://www.python.org/ftp/python/3.12.10/python-3.12.10-embed-amd64.zip";
     const string PythonHash = "4ACBED6DD1C744B0376E3B1CF57CE906F9DC9E95E68824584C8099A63025A3C3";
+
+    const string LanguageFile = @"runtime\setup-language";
+    internal static bool English = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName != "ja";
+
+    internal static string Local(string ja, string en)
+    {
+        return English ? en : ja;
+    }
+
+    static void LoadLanguage()
+    {
+        if (!File.Exists(LanguageFile)) return;
+        string code = File.ReadAllText(LanguageFile, Encoding.ASCII).Trim();
+        if (code == "ja" || code == "en") English = code == "en";
+    }
+
+    // Keep this installation's default separate from the shared user profile.
+    // A cancelled prompt or a second, locked-out setup must not change it.
+    internal static void SaveLanguage()
+    {
+        File.WriteAllText(LanguageFile, Local("ja", "en"), Encoding.ASCII);
+    }
 
     internal static string Shared
     {
@@ -45,7 +68,8 @@ internal static class Launcher
         try {
             return File.Open(Path.Combine(Shared, "setup.lock"), FileMode.OpenOrCreate, FileAccess.Write, FileShare.None);
         } catch (IOException) {
-            throw new IOException("別のセットアップが実行中です。完了後にもう一度起動してください。");
+            throw new IOException(Local("別のセットアップが実行中です。完了後にもう一度起動してください。",
+                    "Another setup is running. Wait for it to finish, then open GNM Tracker again."));
         }
     }
 
@@ -55,6 +79,8 @@ internal static class Launcher
         start.UseShellExecute = false;
         start.CreateNoWindow = !visible;
         start.EnvironmentVariables["PYTHONUTF8"] = "1";
+        if (arguments == "packaging/setup_runtime.py --launch")
+            start.EnvironmentVariables["GNM_SETUP_LANGUAGE"] = Local("ja", "en");
         using (var process = Process.Start(start))
         {
             process.WaitForExit();
@@ -115,12 +141,14 @@ internal static class Launcher
             if (Run(Path.Combine(system, "curl.exe"),
                     "-q --proto =https --proto-redir =https --retry 3 --connect-timeout 30 -fsSL " +
                     VcUrl + " -o \"" + exe + "\"", false) != 0)
-                throw new IOException("Microsoft からのダウンロードに失敗しました。");
+                throw new IOException(Local("Microsoft からのダウンロードに失敗しました。",
+                    "Could not download Visual C++ from Microsoft."));
             using (var sha = SHA256.Create())
             using (var stream = File.OpenRead(exe))
             {
                 if (BitConverter.ToString(sha.ComputeHash(stream)).Replace("-", "") != VcHash)
-                    throw new InvalidDataException("Visual C++ の SHA-256 が一致しません。");
+                    throw new InvalidDataException(Local("Visual C++ の SHA-256 が一致しません。",
+                    "The Visual C++ download failed its SHA-256 check."));
                 string action = RepairVisualCpp() ? "/repair" : "/install";
                 LogVc("Verified SHA-256 " + VcHash + "  " + action);
                 var info = new ProcessStartInfo(exe, action + " /passive /norestart");
@@ -134,7 +162,8 @@ internal static class Launcher
                     LogVc("Microsoft installer exit " + code);
                     if (code == 3010 || code == 1641) return false;
                     if ((code != 0 && (code & 0xffff) != 1638) || !HasVisualCpp(system))
-                        throw new IOException("必要な DLL を確認できません。終了コード " + code);
+                        throw new IOException(Local("必要な DLL を確認できません。終了コード ",
+                    "Required Visual C++ libraries are missing. Exit code ") + code);
                 }
             }
             LogVc("Visual C++ x64 ready.");
@@ -143,8 +172,11 @@ internal static class Launcher
         catch (Exception error)
         {
             LogVc(error.ToString());
-            throw new IOException("Microsoft Visual C++ x64 を準備できませんでした。\n" + error.Message +
-                "\n管理者の承認と通信環境を確認し、再度起動してください。\nログ  " + VcLog, error);
+            throw new IOException(Local("Microsoft Visual C++ x64 を準備できませんでした。",
+                "Could not set up Microsoft Visual C++ x64.") + "\n" + error.Message +
+                Local("\n管理者の承認と通信環境を確認し、再度起動してください。\nログ  ",
+                    "\nCheck your internet connection and approve the administrator prompt when you try again.\nLog  ") +
+                VcLog, error);
         }
         finally
         {
@@ -163,12 +195,14 @@ internal static class Launcher
         var curl = Path.Combine(Environment.SystemDirectory, "curl.exe");
         if (Run(curl, "-q --proto =https --proto-redir =https --retry 3 -fL " +
                 PythonUrl + " -o \"" + zip + "\"", visible) != 0)
-            throw new IOException("Pythonを公式サイトから取得できませんでした。");
+            throw new IOException(Local("Pythonを公式サイトから取得できませんでした。",
+                    "Could not download Python from python.org. Check your connection and try again."));
         using (var sha = SHA256.Create())
         using (var stream = File.OpenRead(zip))
         {
             if (BitConverter.ToString(sha.ComputeHash(stream)).Replace("-", "") != PythonHash)
-                throw new InvalidDataException("PythonのSHA-256が一致しません。");
+                throw new InvalidDataException(Local("PythonのSHA-256が一致しません。",
+                    "The Python download failed its SHA-256 check."));
         }
         string temp = Path.Combine(Runtime, "python-" + Guid.NewGuid().ToString("N"));
         ZipFile.ExtractToDirectory(zip, temp);
@@ -179,26 +213,6 @@ internal static class Launcher
         File.Delete(zip);
     }
 
-    static bool Confirm()
-    {
-        while (true)
-        {
-            var choice = MessageBox.Show(
-                "GNM・YuNetモデル、Python、TensorRT・CUDA、Qt for Python（LGPLv3）などを各配布元から取得します。\n" +
-                "Visual C++ x64 が不足している場合は Microsoft から取得し、管理者の承認を求めます。\n" +
-                "初回の通信は約6 GBです。モデル変換とGPU用エンジンの作成には時間がかかります。\n" +
-                "同じユーザーの対応版でモデルとライブラリを共有します。カメラは開始しません。\n\n" +
-                "各提供元の利用条件を確認してから続行してください。Qtは互換版に差し替えられます。\n\n" +
-                "はい　　ダウンロードとセットアップを開始\n" +
-                "いいえ　利用条件・ソースの案内を開く\n" +
-                "キャンセル　終了", Title, MessageBoxButtons.YesNoCancel, MessageBoxIcon.Information,
-                MessageBoxDefaultButton.Button2);
-            if (choice == DialogResult.Cancel) return false;
-            if (choice == DialogResult.Yes) return true;
-            Process.Start(Path.Combine(Environment.SystemDirectory, "notepad.exe"), "RUNTIME.md");
-        }
-    }
-
     [STAThread]
     static int Main(string[] args)
     {
@@ -206,6 +220,7 @@ internal static class Launcher
         bool test = args.Length == 1 && args[0] == "--self-test";
         try
         {
+            LoadLanguage();
             string pythonw = Path.Combine(Runtime, "python", "pythonw.exe");
             if (File.Exists(Python) && File.Exists(pythonw) && File.Exists(@"runtime\ready")
                 && File.Exists(Path.Combine(Runtime, "python", "python312._pth"))
@@ -216,20 +231,20 @@ internal static class Launcher
                 if (code != 2) return code;
             }
             if (test) return 2;
-            if (!Confirm()) return 0;
-            using (BeginSetup())
+            Application.EnableVisualStyles();
+            Application.SetCompatibleTextRenderingDefault(false);
+            using (var setup = new FirstRun(Title))
             {
-                if (!PrepareVisualCpp())
-                    throw new IOException("Visual C++ の準備を完了するため、Windows を再起動してからもう一度開いてください。");
-                PreparePython();
-                if (Run(Python, "-u packaging/setup_runtime.py", true) != 0)
-                    throw new IOException("セットアップが完了しませんでした。runtime\\setup.log を確認し、再度起動してください。");
+                if (setup.ShowDialog() != DialogResult.OK) return setup.Failed ? 1 : 0;
             }
             return Run(pythonw, "packaging/setup_runtime.py --launch", false);
         }
         catch (Exception e)
         {
-            if (!test) MessageBox.Show(e.Message, Title, MessageBoxButtons.OK, MessageBoxIcon.Error);
+            if (!test) MessageBox.Show(Local(
+                "GNM Tracker を開けませんでした。すべてのファイルを、書き込み可能なフォルダーに展開してください。",
+                "Could not open GNM Tracker. Extract all files to a folder you can write to.") +
+                "\n\n" + e.Message, Title, MessageBoxButtons.OK, MessageBoxIcon.Error);
             return 1;
         }
     }

@@ -4,19 +4,26 @@
 
 > **GNM Tracker is in beta and under active development.** Features and controls may change in future updates.
 
-## Download for Windows (0.52.2 Beta)
+## Download for Windows (0.52.4 Beta)
 
-**[⬇ Installer (recommended)](https://github.com/sayaka-aiart/GNMTracker/releases/download/v0.52.2/GNMTracker-0.52.2-Setup-x64.exe)** (EXE, 8.2 MB) · **[⬇ ZIP archive](https://github.com/sayaka-aiart/GNMTracker/releases/download/v0.52.2/GNMTracker-0.52.2-Windows-x64.zip)** (5.8 MB)
+**[⬇ Installer (recommended)](https://github.com/sayaka-aiart/GNMTracker/releases/download/v0.52.4/GNMTracker-0.52.4-Setup-x64.exe)** (EXE, 8.3 MB) · **[⬇ ZIP archive](https://github.com/sayaka-aiart/GNMTracker/releases/download/v0.52.4/GNMTracker-0.52.4-Windows-x64.zip)** (5.8 MB)
 
-Requires Windows 11 x64 and an NVIDIA GPU. First-time setup downloads about 6 GB of additional files. [Release notes and SHA-256 checksums](https://github.com/sayaka-aiart/GNMTracker/releases/tag/v0.52.2)
+Requires Windows 11 x64 and an NVIDIA GPU. A fresh installation downloads about 5 GB. [Release notes and SHA-256 checksums](https://github.com/sayaka-aiart/GNMTracker/releases/tag/v0.52.4)
 
 ---
 
 GNM Tracker follows one face in a webcam feed or video and sends expressions, gaze and head rotation to VTube Studio and VRM apps. It runs Google GNM on your PC to estimate 729 facial landmarks and 3D shape. An ordinary webcam is enough.
 
-**New in 0.52.2 · English interface** Click **English** in the upper right to switch from Japanese to English. Click **日本語** to switch back. Tracking and output continue, and the app remembers your choice. The installer and first-run setup prompts are in Japanese.
+## What’s new in 0.52.4 Beta
 
-Version 0.52.1 fixed setup failures caused by long file paths. Both packages download Visual C++ x64 from Microsoft only if required DLLs are missing. This step needs administrator approval.
+The installer and first-run ZIP setup now support English and Japanese. A fresh installation starts with **Light · Edge** only. Compatible models from earlier versions remain available.
+
+To use other modes, stop tracking and open **Video input → Models**.
+
+- Enable **Minimum VRAM · Edge** without downloading anything. It uses the same files and saves GPU memory at the cost of latency.
+- Download **Speed and Every frame · Edge** or **High accuracy · ViT-L** as needed. Installing High accuracy first also unlocks Speed and Every frame.
+
+The app opens in the setup language unless you already saved a preference. Click **English** or **日本語** at the top right to switch languages, even while tracking.
 
 Version 0.52 keeps a closed smile visible in VPOYO by limiting how far the center of the lips rises with the corners.
 
@@ -28,27 +35,27 @@ Version 0.52 keeps a closed smile visible in VPOYO by limiting how far the cente
 
 Use Windows 11 x64, an NVIDIA GPU with compute capability 7.5 or higher and a driver that supports CUDA 13. The test machine used a GeForce RTX 4070.
 
-Download one of the following files from **Releases → v0.52.2 → Assets** on GitHub. The installer is recommended for first-time users. `Source code (zip)` contains the source files for developers.
+Download one of the following files from **Releases → v0.52.4 → Assets** on GitHub. The installer is recommended for first-time users. `Source code (zip)` contains the source files for developers.
 
 | Package | How to install |
 | --- | --- |
-| `GNMTracker-0.52.2-Setup-x64.exe` | Review the GPU check and terms in the Japanese wizard, choose a dedicated folder and install for the current user. Launch from the Start menu. |
-| `GNMTracker-0.52.2-Windows-x64.zip` | Extract everything into a new writable folder. Open `GNMTracker.exe` and select **はい** (Yes) to start setup. |
+| `GNMTracker-0.52.4-Setup-x64.exe` | Choose **English**, review the GPU check and terms, then install in a dedicated folder. Launch from the Start menu. |
+| `GNMTracker-0.52.4-Windows-x64.zip` | Extract everything into a new writable folder. Open `GNMTracker.exe`, choose **English**, read the notices under **View terms** and click **Start setup**. |
 
 The binaries are unsigned. In the download folder, run the PowerShell command for your file. Compare the hash with the first 64 characters in the matching `.sha256` file.
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\GNMTracker-0.52.2-Setup-x64.exe
-Get-FileHash -Algorithm SHA256 .\GNMTracker-0.52.2-Windows-x64.zip
+Get-FileHash -Algorithm SHA256 .\GNMTracker-0.52.4-Setup-x64.exe
+Get-FileHash -Algorithm SHA256 .\GNMTracker-0.52.4-Windows-x64.zip
 ```
 
-Both editions download about 6 GB of models and runtime dependencies on first use, verify SHA-256 hashes and build engines for your GPU. Allow several minutes or more for conversion and preferably 20 GB of free space on the system drive.
+Both editions download the required models and libraries, verify SHA-256 hashes and build engines for your GPU. If Visual C++ x64 is missing, setup downloads it from Microsoft and requests administrator approval. Allow several minutes or more for conversion and preferably 20 GB of free space on the system drive.
 
-Compatible versions reuse `%LOCALAPPDATA%\GNMTracker\shared`. Uninstalling leaves the shared files and user settings in place. [Downloads, terms and resuming setup](RUNTIME.md)
+Compatible versions reuse `%LOCALAPPDATA%\GNMTracker\shared`. Uninstalling leaves the shared files and user settings in place. [Downloads, terms and resuming setup](RUNTIME.en.md)
 
 ## Try a demo first
 
-Click **English** at the top right of the main window to follow these steps.
+If the app opens in Japanese, click **English** at the top right of the main window.
 
 1. Choose **Video input → Demo 1** and **Model → Light · Edge**, then press **Start tracking**. Watch the eye and mouth meters on the right.
 2. Stop tracking, switch to your webcam and start again. Face forward, gently close your lips and press **Neutral** to register a neutral pose. Optionally close your eyes for **Eyes shut** and puff both cheeks for **Cheeks**.
@@ -160,4 +167,4 @@ All three recordings feature one person and were used to tune the corrections. T
 
 ## License
 
-Original code is licensed under the [Apache License 2.0](LICENSE). See [NOTICE](NOTICE) and [third-party terms](THIRD_PARTY.md). GNM Tracker is independent of Google and the supported avatar apps.
+Original code is licensed under the [Apache License 2.0](LICENSE). See [NOTICE](NOTICE) and [third-party terms](THIRD_PARTY.en.md). GNM Tracker is independent of Google and the supported avatar apps.
