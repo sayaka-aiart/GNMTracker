@@ -432,7 +432,7 @@ class MapperOverride:
             # Advanced indexing copies the prediction. Preserve the filter's
             # state, raw training targets, unselected channels and rig controls.
             native = y[BLEND]
-            eyelids.recovery.apply(native, measurement, now)
+            eyelids.recovery.apply(native, measurement, now, smooth=profile.smooth)
             if self.native[lip_contact.CLOSE] and self.native[lip_contact.JAW]:
                 eyelids.contact.apply(native, measurement, profile.geometry_neutral, now)
             y = native[BLEND]

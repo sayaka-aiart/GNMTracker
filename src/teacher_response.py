@@ -1,6 +1,9 @@
 """CPU-only corrections for the bundled iPhone Mapper, in native camera axes."""
 
+import math
+
 from .chewing import gate
+from .geometry import INDEX as GEO
 from .outputs import INDEX
 from .regional import LID_SHAPE
 
@@ -45,18 +48,47 @@ def lips(y, raw):
 
 
 class Recovery:
-    """One short, independent reopening window per eye. Never delay a frame."""
+    """Per-stream pucker and eyelid corrections without look-ahead."""
 
     def __init__(self):
         self.stamp = None
         self.closed = [None, None]
         self.last = [0., 0.]
+        self.pucker = None
 
-    def apply(self, y, measurement, now):
+    def _steady_pucker(self, y, sample, raw, dt, smooth):
+        previous, self.pucker = self.pucker, None
+        if not smooth or sample is None or raw[TONGUE] >= .045 or raw[JAW] - raw[CLOSE] >= .07:
+            return
+        width = float(sample.raw[GEO["MouthWidth"]])
+        gap = float(sample.raw[GEO["LipGap"]])
+        trust = min(sample.confidence[GEO["MouthWidth"]], sample.confidence[GEO["LipGap"]])
+        if not (width > 0 and 0 <= gap < 2.5 and trust > .5):
+            return
+        # The learned boost magnifies small disagreements on sealed lips.
+        # Pass purposeful width changes and strong transitions immediately.
+        current = float(y[PUCKER])
+        step = 0.
+        if previous is not None and 0 < dt < .10:
+            prior, span, last, last_step = previous
+            step = current - last
+            steady = (1 - gate(abs(width - span), 1.8, 3.5)) * (1 - gate(gap, 1.25, 2.5))
+            steady *= gate(min(raw[PUCKER], current), .08, .20)
+            steady *= 1 - gate(abs(current - prior), .18, .28)
+            # Repeated changes in one direction are usually real motion.
+            # Look at the unfiltered trajectory to avoid feeding back lag.
+            if step * last_step > 0:
+                steady *= gate(abs(step - last_step), .025, .10)
+            y[PUCKER] += steady * math.exp(-dt / (.0016 * smooth)) * (prior - current)
+        self.pucker = float(y[PUCKER]), width, current, step
+
+    def apply(self, y, measurement, now, *, smooth=0):
         raw = measurement.blend
         lips(y, raw)
         sample = measurement.geometry_sample
-        continuous = now is not None and self.stamp is not None and 0 < now - self.stamp < .1
+        dt = now - self.stamp if now is not None and self.stamp is not None else 0.
+        continuous = 0 < dt < .1
+        self._steady_pucker(y, sample, raw, dt, smooth)
         if not continuous:
             self.closed = [None, None]
         self.stamp = now

@@ -331,7 +331,7 @@ class Session(threading.Thread):
             sender.set_routes(self.routes, self.interpolate)
             filter_ = Calibrator(
                 native_profile(self.profile),
-                independent=sender.independent
+                independent=sender.independent, hybrid=True,
             )
             eyelids = MapperEyelids()
             hold = MapperHold()
@@ -360,7 +360,7 @@ class Session(threading.Thread):
                             filter_.corner_state = None
                         filter_.profile = native_profile(val)
                     elif key == "clear":
-                        filter_ = Calibrator(native_profile(val), independent=filter_.independent)
+                        filter_ = Calibrator(native_profile(val), independent=filter_.independent, hybrid=True)
                         eyelids.reset()
                         hold.clear()
                         sender.reset()

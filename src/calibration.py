@@ -10,7 +10,7 @@ import numpy as np
 from . import corners as lip_tips
 from . import geometry, mouth_position, openxr, response
 from .cheeks import PUFF, SHAPE, SMILE, CheekFilter, expansion, neutral_sample
-from .chewing import ChewingFilter
+from .chewing import ChewingFilter, gate
 from .outputs import INDEX, NAMES, Motion
 
 
@@ -99,6 +99,10 @@ MOUTH = [i for i, name in enumerate(NAMES) if name.startswith(("mouth", "jaw"))]
 SPEECH = [INDEX[name] for name in ("jawOpen", "mouthClose", "mouthFunnel", "mouthPucker")]
 FOLDS = [i for i, name in enumerate(NAMES) if name.startswith(("mouthDimple", "mouthPress"))]
 LIDS = [INDEX["eyeBlinkLeft"], INDEX["eyeBlinkRight"]]
+TONGUE = INDEX["tongueOut"]
+TIP_HEIGHT = geometry.INDEX["TongueContact"]
+TIP_REACH = geometry.INDEX["TongueReach"]
+LIP_GAP = geometry.INDEX["LipGap"]
 GAZE = np.array(
     [
         [INDEX["eyeLook" + direction + side] for direction in ("Up", "Down", "In", "Out")]
@@ -195,6 +199,44 @@ def align_gaze(m, profile, state=None, now=None):
     m.blend[GAZE] = np.minimum(1.0, gaze_channels(eyes) * m.gaze_scale)
 
 
+def _hybrid_gaze(eyes, shift, trust, closed, reopening):
+    # As the eyes reopen, a shared horizontal glance is more reliable
+    # than the visible area of either iris alone.
+    low, high = min(closed), max(closed)
+    if low <= .30:
+        return
+    left, right = shift[:, 1]
+    if reopening and left * right > 0:
+        agree = gate(min(abs(left), abs(right)), 2., 6.)
+        agree *= 1 - gate(high, .56, .69)
+        eyes[:, 1] += agree * (1 - trust) * shift[:, 1]
+    # A closing upper lid hides the top of the iris. Attenuate a downward
+    # jump in a bilateral blink without freezing the horizontal gaze.
+    blink = gate(low, .40, .58) * gate(high, .65, .90)
+    if blink:
+        eyes[:, 0] -= .65 * blink * np.maximum(0., shift[:, 0] * trust)
+
+
+def _raised_tongue(sample, value, previous, gain):
+    """Extra filter time for an already extended tongue above the incisors."""
+    if sample is None or gain <= 0 or min(value, previous) <= 0:
+        return 0.
+    # A raised tip can alternate between curling and forward extension.
+    # Filter only the forward channel, and release as soon as the tip
+    # descends, the mouth shuts or the current extension signal disappears.
+    support = gate(min(value, previous) / gain, .05, .11)
+    support *= gate(sample.raw[TIP_HEIGHT], 1.5, 3.5)
+    support *= gate(sample.raw[LIP_GAP], 3., 5.) * gate(sample.confidence[LIP_GAP], .5, .85)
+    if not support:
+        return 0.
+    # A sudden drop with the tip still up, or a surge while it is behind
+    # the lower lip, lacks corroboration from the fitted geometry.
+    delta = (value - previous) / gain
+    fall = gate(-delta, .08, .22)
+    rise = gate(delta, 0., .08) * gate(-sample.raw[TIP_REACH], 0., 1.5)
+    return support * (.0012 + .004 * fall + .005 * rise)
+
+
 def release_factor(elapsed):
     """Hold briefly through occlusion, then release. No frozen smile on disconnect."""
     factor = math.exp(-max(0.0, elapsed - 0.09) / 0.12)
@@ -202,8 +244,9 @@ def release_factor(elapsed):
 
 
 class Calibrator:
-    def __init__(self, profile, *, independent=False):
+    def __init__(self, profile, *, independent=False, hybrid=False):
         self.independent = independent
+        self.hybrid = hybrid
         self.profile = profile
         self.clear()
 
@@ -224,6 +267,7 @@ class Calibrator:
         self.pressure = response.PressureFilter()
         self.origin = None
         self.prev = None
+        self.previous_blink = None
         self.last_time = None
         self.found = None
 
@@ -253,6 +297,7 @@ class Calibrator:
 
     def _step(self, motion, now):
         if motion is None:
+            self.previous_blink = None
             self.cheeks.interrupt()
             if self.samples is not None:
                 self.start(self.eyes, self.puffing)
@@ -350,7 +395,15 @@ class Calibrator:
         # Roll off unreliable iris measurements during a wink. Both eye angles
         # and the 8 ARKit gaze signals come from the same held direction.
         trust = np.clip((0.76 - closed) / 0.28, 0.0, 1.0)
-        eyes[:] = old + (eyes - old) * trust[:, None]
+        shift = eyes - old
+        eyes[:] = old + shift * trust[:, None]
+        paired = (
+            self.hybrid and continuous and self.previous_blink is not None
+            and 0 < now - self.last_time < .10
+        )
+        if paired:
+            _hybrid_gaze(eyes, shift, trust, closed, self.previous_blink)
+        self.previous_blink = min(closed) >= .76
         if continuous and opt.smooth:
             dt = np.clip(now - self.last_time, 0.001, 0.1)
             # Reduce lag on fast movements without introducing a multi-frame queue.
@@ -366,6 +419,11 @@ class Calibrator:
             tau[SPEECH] = opt.smooth * (0.00012 + 0.0012 / (1 + (diff[SPEECH] / 0.023) ** 2))
             tau[52:55] = opt.smooth * (0.00016 + 0.0012 / (1 + (diff[52:55] / 0.022) ** 2))
             tau[58:] = opt.smooth * (0.00018 + 0.0024 / (1 + (diff[58:] / 2.25) ** 2))
+            if paired and amp[TONGUE] > 0:
+                extra = _raised_tongue(
+                    motion.geometry_sample, amp[TONGUE], self.prev[TONGUE], gains[TONGUE]
+                )
+                tau[TONGUE] += min(.20, opt.smooth * extra)
             result = self.prev + (result - self.prev) * (-np.expm1(-dt / tau))
         result[GAZE] = np.minimum(1.0, gaze_channels(result[58:].reshape(2, 3)[::-1]) * gains[GAZE])
         if motion.cheeks is not None:
