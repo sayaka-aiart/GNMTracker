@@ -1,4 +1,4 @@
-# GNM Tracker 0.54.4 setup and terms
+# GNM Tracker 0.55.0 setup and terms
 
 With Visual C++ x64 14.52.37025 or later installed, standard Hybrid requires no additional downloads. Only if missing or outdated, setup downloads about 19 MB from Microsoft, verifies SHA-256 and runs the installer. Administrator approval or a restart may be required. Keep payload for repair.
 
@@ -10,7 +10,7 @@ The included Microsoft DirectML component is subject to the Microsoft terms repr
 
 ## Video and corresponding source
 
-This application uses FFmpeg 9.1 under [LGPL 2.1 or later](licenses/LGPL-2.1.txt) for camera and video input. See the [FFmpeg license guidance](https://ffmpeg.org/legal.html). At distribution, obtain GNMTracker-0.54.4-ThirdParty-Sources.zip free of charge alongside the binaries on the same release page for Qt, PySide6, Shiboken6, FFmpeg, PyAV, certifi, tqdm and build instructions. The source download is optional.
+This application uses FFmpeg 9.1 under [LGPL 2.1 or later](licenses/LGPL-2.1.txt) for camera and video input. See the [FFmpeg license guidance](https://ffmpeg.org/legal.html). At distribution, obtain GNMTracker-0.55.0-ThirdParty-Sources.zip free of charge alongside the binaries on the same release page for Qt, PySide6, Shiboken6, FFmpeg, PyAV, certifi, tqdm and build instructions. The source download is optional.
 
 After closing the app, back up packages/av in the runtime directory described below and replace the DLLs with ABI-compatible builds using the same filenames. You may inspect, modify and relink FFmpeg and Qt and reverse engineer to debug modifications. Restore your backup if necessary. Changes also affect other app versions sharing this runtime.
 
@@ -18,12 +18,12 @@ Use Windows 11 x64 with a DirectX 12 GPU. Allow 2 GB of free space. Setup tests 
 
 ## Getting started
 
-- **Installer** — Open `GNMTracker-0.54.4-Setup-x64.exe`, choose a language, read the terms and install in a dedicated folder.
-- **ZIP** — Extract `GNMTracker-0.54.4-Windows-x64.zip` to a new folder you can write to. Open `GNMTracker.exe`, choose **English**, read **View terms**, then click **Agree and start**. **Cancel** closes the window without downloading anything.
+- **Installer** — Open `GNMTracker-0.55.0-Setup-x64.exe`, choose a language, read the terms and install in a dedicated folder.
+- **ZIP** — Extract `GNMTracker-0.55.0-Windows-x64.zip` to a new folder you can write to. Open `GNMTracker.exe`, choose **English**, read **View terms**, then click **Agree and start**. **Cancel** closes the window without downloading anything.
 - **Display language** — The app starts in the setup language unless you already saved a language in GNM Tracker. Use the button at the top right of the main window to switch languages.
 - **Visual C++ x64** Setup interrupted? Open GNM Tracker again after resolving any network or elevation issue. See runtime/vc-runtime.log.
 - **Interrupted setup** — Check the bundled files, free space and GPU driver. Reopen GNM Tracker to resume. Setup reuses installed packages and compatible engines. Diagnostics are in `runtime/installer.log`, `runtime/setup.log` and `%LOCALAPPDATA%\GNMTracker\startup-v052.log`.
-- **Shared files** — Compatible versions reuse models and runtime files under `%LOCALAPPDATA%\GNMTracker\shared`. Upgrading from 0.54.2 or earlier changes the cache IDs and extracts bundled files while keeping the old ones. [Upgrade notes](docs/releases/v0.54.4.md#english)
+- **Shared files** — Compatible versions reuse models and runtime files under `%LOCALAPPDATA%\GNMTracker\shared`. Upgrading from 0.54.2 or earlier changes the cache IDs and extracts bundled files while keeping the old ones. [Upgrade notes](docs/releases/v0.55.0.md#english)
 - **Removal** — Remove the installed app from Windows Settings → Apps → Installed apps. Shared files, preferences and calibration remain available to other versions. To reclaim disk space when no version needs those files, close all copies of GNM Tracker and setup, then delete only `%LOCALAPPDATA%\GNMTracker\shared`. Keep its parent folder, which contains preferences and credentials. Run setup again if you need those files later.
 - **Redistribution** — Share only the original installer or ZIP. A directory used for setup may contain downloaded software and files specific to that PC.
 

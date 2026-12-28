@@ -127,6 +127,8 @@ class VmcDialog(QDialog):
         self.choices["names"].activated.connect(self.preset_selected)
         self.scale.valueChanged.connect(self.changed)
         self.extras.toggled.connect(self.changed)
+        self.address.textChanged.connect(self.changed)
+        self.port.valueChanged.connect(self.changed)
 
     def show_settings(self, settings):
         self.address.setText(settings.host)
@@ -144,8 +146,11 @@ class VmcDialog(QDialog):
         )
 
     def catalog(self):
-        # The list does not depend on the address, which may be half typed.
-        return Stream(self.read(), **self.main.vmc_options()).catalog()
+        try:
+            settings = self.read(host=self.address.text().strip(), port=self.port.value())
+        except ValueError:
+            return Stream(self.read()).catalog()
+        return Stream(settings, **self.main.vmc_options(settings)).catalog()
 
     def preset_selected(self):
         if self.choices["names"].currentData() == "vpoyo_shared":

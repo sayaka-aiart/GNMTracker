@@ -32,7 +32,7 @@ from .paths import CONFIG, LEGACY_CONFIG, SAMPLES, modules
 modules()
 import numpy as np
 
-from . import geometry
+from . import assignments, geometry, vmc, vts_direct
 from .calibration import Profile
 from .control import Control
 from .dialogs import (
@@ -93,12 +93,13 @@ def latency_tip(samples, now):
 class Window(QMainWindow):
     def __init__(self, config_dir=CONFIG, *, default_language=None):
         super().__init__()
-        self.setWindowTitle("GNM Tracker 0.54.4  •  GNM Head")
+        self.setWindowTitle("GNM Tracker 0.55.0  •  GNM Head")
         self.setWindowIcon(QIcon(logo(96)))
         self.resize(1280, 800)
         self.setMinimumSize(945, 620)
         self.prefs = Path(config_dir) / "settings-v053.json"
         self.direct = None
+        self.vts_registry = ("", {})
         self.vmc = None
         self.cfg = {}
         self.profiles = {}
@@ -255,7 +256,7 @@ class Window(QMainWindow):
         self.control_button.setToolTip("ローカルAPI と MCP の設定")
         self.language_button = button(Message("English", "日本語"), "", self.switch_language)
         self.language_button.setToolTip("表示言語を切り替え")
-        self.version_tag = label("    FACE TRACKING   /   0.54.4", "tag")
+        self.version_tag = label("    FACE TRACKING   /   0.55.0", "tag")
         self.compare_button.setIcon(icon("phone"))
         header = row(
             brand,
@@ -491,6 +492,10 @@ class Window(QMainWindow):
         self.mode.addItem("VBridger ＋ VTS · 併用", "corners")
         self.mode.addItem("VMC  ·  VRM アプリ", "vmc")
         self.vmc_settings = VmcSettings.from_settings(self.cfg.get("vmc"))
+        saved = self.cfg.get("output_assignments")
+        self.output_presets = saved if isinstance(saved, dict) else {}
+        self.assign_button = button("割り当て", "", self.edit_assignments)
+        self.assign_button.setToolTip("送信を停止して、送信名・範囲・反転・送信の有無を設定します。")
         self.mode.setToolTip(
             "併用時は VBridger の表情強調と、VTS API の眉・口角・口XY・頬・顎XYを同時に送ります。\n"
             "直接接続は同じPCの VTube Studio API に送ります。初回は接続許可が必要です。\n"
@@ -570,6 +575,7 @@ class Window(QMainWindow):
             self.route_title,
             (selector, 10),
             self.edit,
+            self.assign_button,
             (self.route_text, 12),
             options,
             (self.send, 7),
@@ -853,6 +859,7 @@ class Window(QMainWindow):
             direct_basis=self.direct_basis,
             direct_eyes=asdict(self.direct_eyes),
             vmc=asdict(self.vmc_settings),
+            output_assignments=self.output_presets,
             direct_orientation={key: getattr(self.orientation, key) for key, _, _ in OrientationDialog.AXES},
             profiles={k: asdict(v) for k, v in self.profiles.items()},
             destinations=[asdict(d) for d in self.destinations],
@@ -885,15 +892,52 @@ class Window(QMainWindow):
             else self.destinations[: 2 if self.use_second else 1]
         )
 
-    def vmc_options(self):
+    def output_bank(self, settings=None):
+        if settings is None:
+            key, sources = "direct", vts_direct.sources()
+        else:
+            key = f"vmc:{settings.names}:{settings.host}:{settings.port}"
+            sources = dict(vmc.all_expressions(settings.names))
+        active, presets = assignments.presets(self.output_presets.get(key), sources, direct=settings is None)
+        return key, active, presets
+
+    def output_rules(self, settings=None):
+        _, active, presets = self.output_bank(settings)
+        return presets.get(active, {})
+
+    def edit_assignments(self):
+        if self.send.isChecked() or self.mode.currentData() not in ("direct", "vmc"):
+            return
+        from .assignment_ui import AssignmentDialog
+
+        d = AssignmentDialog(self)
+        if d.exec():
+            self.output_presets[d.key] = d.result_bank()
+            self.output_line()
+            self.save()
+        d.deleteLater()
+
+    def vmc_options(self, settings=None):
+        settings = settings or self.vmc_settings
         return dict(
             openxr=self.openxr.isChecked(),
             geometry_keys=self.geometry_keys if self.geo.isChecked() else (),
-            mirror=self.vmc_settings.mirrored(self.mirror.isChecked()) != self.profile.iphone_axes,
+            mirror=settings.mirrored(self.mirror.isChecked()) != self.profile.iphone_axes,
+            rules=self.output_rules(settings),
         )
 
     def output_line(self):
         direct = self.mode.currentData() == "direct"
+        assignable = direct or self.mode.currentData() == "vmc"
+        self.assign_button.setVisible(assignable)
+        self.assign_button.setEnabled(not self.send.isChecked())
+        if assignable:
+            _, preset_name, _ = self.output_bank(None if direct else self.vmc_settings)
+            self.assign_button.setText("割り当て ●" if preset_name else "割り当て")
+            self.assign_button.setToolTip(
+                phrase("割り当て　{0}", literal(preset_name)) if preset_name else
+                "送信を停止して、送信名・範囲・反転・送信の有無を設定します。"
+            )
         self.direct_options.setVisible(direct)
         self.edit.setVisible(not direct)
         self.openxr.setVisible(self.mode.currentData() in ("direct", "corners", "vmc"))
@@ -931,7 +975,8 @@ class Window(QMainWindow):
         if direct:
             self.route_text.setText(
                 phrase("127.0.0.1   /   WebSocket 8001\n")
-                + (count_text if self.geo.isChecked() or self.openxr.isChecked()
+                + (phrase("割り当て　{0}", literal(preset_name)) if preset_name else
+                   count_text if self.geo.isChecked() or self.openxr.isChecked()
                    else "眉6項目を含む  /  VTS API を有効に")
             )
         elif self.mode.currentData() == "vmc":
@@ -1032,6 +1077,8 @@ class Window(QMainWindow):
         on = self.send.isChecked()
         direct = self.mode.currentData() == "direct"
         if self.direct:
+            if getattr(self.direct, "registry", ("", {}))[1]:
+                self.vts_registry = self.direct.registry
             self.direct.close()
             self.direct = None
         if on and direct:
@@ -1039,6 +1086,7 @@ class Window(QMainWindow):
                 self.prefs.parent, openxr=self.openxr.isChecked(),
                 geometry_keys=self.selected_geometry(),
                 orientation=self.orientation, eyes=self.direct_eyes,
+                rules=self.output_rules(),
             )
         self.vmc = (
             VmcStream(self.vmc_settings, **self.vmc_options())

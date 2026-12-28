@@ -25,6 +25,7 @@ FILES = (
     *package.PUBLIC_FILES, "desktop.py", "tools/download.py", "src/directml.py",
     "src/face_delta.py", "src/hybrid.py", "src/teacher_response.py", "src/lip_contact.py",
     "src/tracker.py", "src/tongue.py", "src/tongue_lift.py", "src/vmc.py", "src/vmc_ui.py",
+    "src/assignments.py", "src/assignment_ui.py",
     "src/i18n.py", "src/english.py", "src/model_sets.py",
     "tools/pack_head.py",
     *SETUP_SOURCES, *SETUP_TERMS.values(), "packaging/setup_runtime.py", "packaging/windows.lock",

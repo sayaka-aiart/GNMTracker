@@ -4,19 +4,19 @@
 
 > **GNM Trackerは開発中のベータ版です。** 今後の更新で機能や操作方法が変わる場合があります。
 
-## Windows版をダウンロード（0.54.4 Beta）
+## Windows版をダウンロード（0.55.0 Beta）
 
-**[⬇ インストーラー版（推奨）](https://github.com/sayaka-aiart/GNMTracker/releases/download/v0.54.4/GNMTracker-0.54.4-Setup-x64.exe)**　**[⬇ ZIP版](https://github.com/sayaka-aiart/GNMTracker/releases/download/v0.54.4/GNMTracker-0.54.4-Windows-x64.zip)**
+**[⬇ インストーラー版（推奨）](https://github.com/sayaka-aiart/GNMTracker/releases/download/v0.55.0/GNMTracker-0.55.0-Setup-x64.exe)**　**[⬇ ZIP版](https://github.com/sayaka-aiart/GNMTracker/releases/download/v0.55.0/GNMTracker-0.55.0-Windows-x64.zip)**
 
-Windows 11 x64・DirectX 12対応GPU向けです。初回の通信はVisual C++ x64の導入が必要な場合のみです。 [リリースノートとSHA-256](https://github.com/sayaka-aiart/GNMTracker/releases/tag/v0.54.4)
+Windows 11 x64・DirectX 12対応GPU向けです。初回の通信はVisual C++ x64の導入が必要な場合のみです。 [リリースノートとSHA-256](https://github.com/sayaka-aiart/GNMTracker/releases/tag/v0.55.0)
 
 ---
 
 Webカメラや動画に映る1人の顔を追跡し、表情・視線・頭の向きをVTube StudioやVRMアプリに送るWindowsアプリです。Google GNMで顔の729点と3D形状をPC内で推定します。iPhoneや深度カメラなしで使えます。
 
-## 0.54.4 Beta の使い方
+## 0.55.0 Beta の使い方
 
-顔の一部が画面の端で見切れても、顔全体の位置を基に追跡を続けるようになりました。信頼できる特徴点が不足したときは、顔を探し直します。追加設定は不要です。
+VTube Studio直接接続とVMCで、モデルに合わせて送信名・範囲・反転・送信の有無を指定できるようになりました。外部出力の **割り当て** を開き、眉・目・口などの見出しから選びます。初期設定では従来の送信を維持します。
 
 インストーラー版・ZIP版ともに **Hybrid専用** です。GPUはDirectML FP16で顔の729点を検出し、CPUは383個の表情係数、頭部姿勢、視線、頬の動きを推定します。モデルの選択や、初回のGPU用エンジン作成は不要です。
 
@@ -32,25 +32,25 @@ Webカメラや動画に映る1人の顔を追跡し、表情・視線・頭の�
 
 Windows 11 x64、DirectX 12対応GPUが必要です。システムドライブに2 GB以上の空きを推奨します。GeForce RTX 4070とAMD Radeon内蔵GPUで動作を確認しました。AMD・Intelの単体GPUでの互換性や速度は未検証です。
 
-GitHubの **Releases → v0.54.4 → Assets** から、次のどちらか1つをダウンロードしてください。初めての方にはインストーラー版をおすすめします。`Source code (zip)` は開発用のソース一式です。
+GitHubの **Releases → v0.55.0 → Assets** から、次のどちらか1つをダウンロードしてください。初めての方にはインストーラー版をおすすめします。`Source code (zip)` は開発用のソース一式です。
 
 | 配布ファイル | 導入方法 |
 | --- | --- |
-| `GNMTracker-0.54.4-Setup-x64.exe` | 言語を選び、DirectXの確認結果と利用条件を確認して専用フォルダーにインストールします。スタートメニューから起動できます。 |
-| `GNMTracker-0.54.4-Windows-x64.zip` | 書き込み可能な新しいフォルダーにすべて展開します。`GNMTracker.exe` を開き、言語を選んで「利用条件を読む」で内容を確認し、「同意して開始」を押します。 |
+| `GNMTracker-0.55.0-Setup-x64.exe` | 言語を選び、DirectXの確認結果と利用条件を確認して専用フォルダーにインストールします。スタートメニューから起動できます。 |
+| `GNMTracker-0.55.0-Windows-x64.zip` | 書き込み可能な新しいフォルダーにすべて展開します。`GNMTracker.exe` を開き、言語を選んで「利用条件を読む」で内容を確認し、「同意して開始」を押します。 |
 
 配布ファイルはコード署名していません。ダウンロード先でPowerShellを開き、選んだファイルの行を実行してください。表示されたハッシュが、対応する `.sha256` ファイルの先頭64桁と一致することを確認できます。
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\GNMTracker-0.54.4-Setup-x64.exe
-Get-FileHash -Algorithm SHA256 .\GNMTracker-0.54.4-Windows-x64.zip
+Get-FileHash -Algorithm SHA256 .\GNMTracker-0.55.0-Setup-x64.exe
+Get-FileHash -Algorithm SHA256 .\GNMTracker-0.55.0-Windows-x64.zip
 ```
 
 初回に同梱の実行環境とモデルのSHA-256を照合し、合成デモで追跡をテストします。Visual C++ x64（14.52.37025以上）が不足している場合だけ、Microsoftから約19 MB取得します。管理者の承認を求められる場合があります。
 
-**[0.54.3からの更新](docs/releases/v0.54.4.md)** では、共有の実行環境とモデルを再利用し、Mapperの選択を引き継ぎます。ZIP版は新しいフォルダーに展開してください。[保存場所と利用条件](RUNTIME.md)
+**[0.54.3・0.54.4からの更新](docs/releases/v0.55.0.md)** では、共有の実行環境とモデルを再利用し、Mapperの選択を引き継ぎます。ZIP版は新しいフォルダーに展開してください。[保存場所と利用条件](RUNTIME.md)
 
-配布するMapperはHybrid用の推論モデル1個です。個人用Mapper、iPhone比較の記録、学習用データは配布しません。Google GNMが公開している合成デモ4本は従来どおり同梱します。第三者ライブラリの対応ソースは同じリリースの `GNMTracker-0.54.4-ThirdParty-Sources.zip` で提供します。
+配布するMapperはHybrid用の推論モデル1個です。個人用Mapper、iPhone比較の記録、学習用データは配布しません。Google GNMが公開している合成デモ4本は従来どおり同梱します。第三者ライブラリの対応ソースは同じリリースの `GNMTracker-0.55.0-ThirdParty-Sources.zip` で提供します。
 
 ## まずデモで試す
 
@@ -73,6 +73,17 @@ Get-FileHash -Algorithm SHA256 .\GNMTracker-0.54.4-Windows-x64.zip
 Hybridでは、口を大きく開けたりマイクや飲み物で口元が隠れたりしたときに、あごの動きと舌先の位置から舌出しの誤反応を抑えます。メーターと全送信先で共通の判定を使い、VPOYOの舌の4方向にも反映します。iPhone比較には検証用に補正前の値を保存します。
 
 Hybridで **表情ごとの調整 → 目・眉・頬・口元を補正** をオンにすると、VPOYOの両方の設定とVTube Studio直接接続で、上げた舌の左右移動に映像から読み取った舌先の位置を使います。直接接続では **OpenXR 差分** をオンにして、モデル側で `GNMXRTongueLeft` と `GNMXRTongueRight` を割り当ててください。舌先が見えないときや舌を上げていないときは通常の左右入力を使います。舌を出す量や高さは変わりません。
+
+### 既存モデルの入力名に合わせる
+
+送信を停止し、**外部出力 → VTube Studio · 直接接続** または **VMC · VRM アプリ → 割り当て** を開きます。最初は従来の送信名と値を使います。
+
+1. 眉・目・口・頬と鼻・歯と顎・舌・その他の見出しを開き、変更する項目を選びます。動きや送信名でも検索できます。
+2. VTSでは **VTS から取得** で登録済みの入力を選びます。例えば「OpenXR 差分」をオンにして、舌の左移動を `GNMXRTongueLeft` からモデルが使用中の `TongueLeft` に変更できます。未登録の名前は送信開始時に作成され、モデルへの割り当てはVTSで行います。VMCでは受信側の表情名を入力します。
+3. 必要な項目だけ送信をオフにしたり、出力範囲を指定したり、値を反転したりできます。送信名が重複した場合は一方をオフにします。
+4. モデル名などを保存名に入力して **適用** します。モデルを替えたらプリセットを手動で選びます。VMCはIP・ポート・表情形式ごとに保存します。JSONの読み込み・書き出しと **標準に戻す** が使えます。
+
+VBridger、併用、iFacialMocapの送信形式は従来どおりです。[詳しい操作と制限](使い方.txt)
 
 ### VTube Studioで左右や目元を合わせる
 

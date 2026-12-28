@@ -2,6 +2,13 @@
 QWidget#root,QDialog,QMainWindow {background:#000;}
 QFrame#card {background:#000;border:1px solid #353535;border-radius:5px;}
 QFrame#rule {background:#363636;border:0;}
+QTreeWidget#outputs {background:#000;border:1px solid #333;outline:0;border-radius:5px;}
+QTreeWidget#outputs::item {padding:5px 6px;font:13px "Consolas";border:0;}
+QTreeWidget#outputs::item:hover {background:#191919;}
+QTreeWidget#outputs::item:selected {background:#343434;color:white;}
+QTreeWidget#outputs QHeaderView::section {background:#101010;color:#ccc;padding:6px;border:0;border-bottom:1px solid #363636;font-size:12px;}
+QDoubleSpinBox {background:black;border:1px solid #414141;border-radius:5px;min-height:32px;padding:0 4px;font:13px "Consolas";}
+QDoubleSpinBox:disabled {color:#989898;}
 QLabel {background:transparent;border:none;}
 QLabel#brand {font:italic 800 23px "Segoe UI";letter-spacing:1px;}
 QLabel#tag {font:13px "Consolas";color:#bbb;letter-spacing:1px;}

@@ -11,11 +11,11 @@ using System.Windows.Forms;
 
 [assembly: AssemblyTitle("GNM Tracker")]
 [assembly: AssemblyProduct("GNM Tracker")]
-[assembly: AssemblyVersion("0.54.4.0")]
+[assembly: AssemblyVersion("0.55.0.0")]
 
 internal static class Launcher
 {
-    internal const string Title = "GNM Tracker 0.54.4";
+    internal const string Title = "GNM Tracker 0.55.0";
     const string PythonHash = "7D0BD6A6A2D839FF3413225D7E0408F256B1238929D063C25B55727812F2C1FD";
 
     const string LanguageFile = @"runtime\setup-language";

@@ -5,12 +5,13 @@ from __future__ import annotations
 import struct
 import time
 from dataclasses import dataclass, fields
+from functools import lru_cache
 from typing import ClassVar
 
 import numpy as np
 from scipy.spatial.transform import Rotation
 
-from . import geometry
+from . import assignments, geometry
 from . import openxr as xr
 from .outputs import INDEX, NAMES, check_address
 from .response import reflect
@@ -140,7 +141,7 @@ class Settings:
 
 
 def _text(value):
-    data = value.encode("ascii")
+    data = value.encode("utf-8")
     return data + b"\0" * (4 - len(data) % 4)
 
 
@@ -257,7 +258,7 @@ class Stream:
     Only `mirror` may change while sending. Everything else fixes the list of names.
     """
 
-    def __init__(self, settings, *, openxr=False, geometry_keys=(), mirror=False):
+    def __init__(self, settings, *, openxr=False, geometry_keys=(), mirror=False, rules=None):
         self.settings = settings
         self.host, self.port = settings.host, settings.port
         self.openxr = openxr
@@ -272,13 +273,26 @@ class Stream:
         self.geometry = geometry.selection(geometry_keys)
         self.mirror = mirror
         self.started = time.monotonic()
-        self.names = tuple(name for name, _ in self.catalog())
+        if rules:
+            assignments.validate(rules, dict(all_expressions(settings.names)), direct=False)
+        self._rows = []
+        self._mapping = []
+        for i, (source, tip) in enumerate(self._catalog(self.geometry)):
+            rule = rules.get(source) if rules else None
+            if rule and not rule.enabled:
+                continue
+            self._rows.append(((rule.target or source) if rule else source, tip))
+            self._mapping.append((i, rule))
+        self.names = tuple(name for name, _ in self._rows)
         # Names never change during a stream. Append only the new value to each message.
         self.prefixes = [message("/VMC/Ext/Blend/Val", "sf", name, 0.0)[:-4] for name in self.names]
         self.apply = message("/VMC/Ext/Blend/Apply")
 
     def catalog(self):
         """The expression names in sending order, with a description of each."""
+        return self._rows.copy()
+
+    def _catalog(self, channels):
         s = self.settings
         look = s.eyes in ("both", "blend")
         if s.names == "standard":
@@ -296,7 +310,7 @@ class Stream:
         if s.extras:
             rows += EXTRAS
         rows.extend((xr.PARAMS[i], xr.TIPS[i]) for i in self.xr_indices)
-        for c in self.geometry:
+        for c in channels:
             rows.append((c.param, c.label + "（" + c.positive + "）"))
             if c.low < 0:
                 rows.append((c.param + OPPOSITE, c.label + "（反対方向）"))
@@ -374,7 +388,9 @@ class Stream:
             raise ValueError("Invalid tracking frame")
         if self.mirror:
             motion = reflect(motion)
-        weights = zip(self.prefixes, self._weights(motion, tracked), strict=True)
+        raw = self._weights(motion, tracked)
+        mapped = (rule.convert(raw[i]) if rule else raw[i] for i, rule in self._mapping)
+        weights = zip(self.prefixes, mapped, strict=True)
         return bundles([
             # Loaded, calibrated, normal mode, and whether the face is visible right now.
             message("/VMC/Ext/OK", "iiii", 1, 3, 0, int(bool(tracked))),
@@ -383,3 +399,10 @@ class Stream:
             *(prefix + struct.pack(">f", value) for prefix, value in weights),
             self.apply,
         ])
+
+
+@lru_cache(maxsize=5)
+def all_expressions(names):
+    """Include optional channels even when the user temporarily turns a group off."""
+    stream = Stream(Settings(names=names, extras=True), openxr=True)
+    return tuple(stream._catalog(geometry.CHANNELS))

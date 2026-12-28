@@ -26,13 +26,13 @@ GNM Tracker独自の舌上げ用CPUモデル（`src/tongue-lift.onnx`）はApach
 
 Hybridの同梱Mapper（`src/bundled_hybrid.npz`）と頬・口元の補正用モデル（`src/face_delta.npz`）はGNM Tracker独自の推論用係数で、Apache-2.0で配布します。個人用Mapper、収録データ、教師出力、記録の識別情報は含みません。
 
-`GNMTracker-0.54.4-Windows-x64.zip` にはランチャー、アプリ、モデル、Google GNMの必要なコードと合成デモ、実行環境、照合値、ライセンスを収録しています。
+`GNMTracker-0.55.0-Windows-x64.zip` にはランチャー、アプリ、モデル、Google GNMの必要なコードと合成デモ、実行環境、照合値、ライセンスを収録しています。
 
 Visual C++ x64（14.52.37025以上）が揃っていれば、標準のHybridは追加ダウンロードなしで導入できます。不足時だけMicrosoftから約19 MBを取得し、SHA-256照合後にインストールします。管理者の承認や再起動を求められることがあります。
 
-専用インストーラー `GNMTracker-0.54.4-Setup-x64.exe` は、このZIPの内容とGPUの確認・進捗表示用の補助プログラムを [Inno Setup](https://jrsoftware.org/inno-setup) でまとめたものです。Inno Setup は Jordan Russell と Martijn Laan らの著作物です。
+専用インストーラー `GNMTracker-0.55.0-Setup-x64.exe` は、このZIPの内容とGPUの確認・進捗表示用の補助プログラムを [Inno Setup](https://jrsoftware.org/inno-setup) でまとめたものです。Inno Setup は Jordan Russell と Martijn Laan らの著作物です。
 
-Python、Qt、PyAV、FFmpeg、[ONNX Runtime DirectML](https://pypi.org/project/onnxruntime-directml/1.24.4/) などを同梱しています。対応ソースは `GNMTracker-0.54.4-ThirdParty-Sources.zip` で提供します。[利用条件と差し替え方法](RUNTIME.md)
+Python、Qt、PyAV、FFmpeg、[ONNX Runtime DirectML](https://pypi.org/project/onnxruntime-directml/1.24.4/) などを同梱しています。対応ソースは `GNMTracker-0.55.0-ThirdParty-Sources.zip` で提供します。[利用条件と差し替え方法](RUNTIME.md)
 
 - **Qt for Python 6.12.1**　[Qtの案内](https://www.qt.io/development/open-source-lgpl-obligations)と[LGPLv3第4条](licenses/LGPL-3.0.txt)に沿い、利用表示、GPLv3・LGPLv3原文、動的リンク、差し替え方法、ソース入手先を用意しています。
 

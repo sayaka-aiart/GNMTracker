@@ -318,7 +318,7 @@ class OrientationDialog(QDialog):
         )
 
 
-def direct_input_rows(keys, xr, available):
+def direct_input_rows(keys, xr, available, rules=None, registered=None):
     """Use the same channel selection as the sender, even before connecting."""
     ids = vts_direct.values(Motion.rest(), openxr=xr, geometry_keys=keys)
     catalog = {}
@@ -334,8 +334,19 @@ def direct_input_rows(keys, xr, available):
     if xr:
         catalog.update((name, (tip, "0〜1")) for _, name, tip in openxr.CHANNELS)
     for name in ids:
-        if available is None or name in available:
-            yield name, *catalog.get(name, ("", ""))
+        rule = rules.get(name) if rules else None
+        if rule and not rule.enabled:
+            continue
+        target = rule.target if rule and rule.target else name
+        if available is None or target in available:
+            tip, unit = catalog.get(name, ("", ""))
+            if rule:
+                bounds = rule.bounds or (registered or {}).get(target)
+                if bounds:
+                    unit = f"{bounds[0]:g} … {bounds[1]:g}"
+                if rule.invert:
+                    unit += " ↔"
+            yield target, tip, unit
 
 
 class DirectInputsDialog(QDialog):
@@ -371,7 +382,9 @@ class DirectInputsDialog(QDialog):
         for col, title in enumerate(("VTS 入力名", "動き", "範囲・単位")):
             grid.addWidget(label(title, "micro"), 0, col)
         self.rows = []
-        inputs = direct_input_rows(parent.selected_geometry(), parent.openxr.isChecked(), available)
+        registry = link.registry if link else parent.vts_registry
+        inputs = direct_input_rows(parent.selected_geometry(), parent.openxr.isChecked(), available,
+                                   parent.output_rules(), registry[1])
         for i, (name, tip, unit) in enumerate(inputs, 1):
             cells = (label(name, "info"), label(tip), label(unit, "micro"))
             cells[0].setTextInteractionFlags(
@@ -386,7 +399,7 @@ class DirectInputsDialog(QDialog):
         content.setLayout(grid)
         scroll.setWidget(content)
         box.addWidget(scroll, 1)
-        box.addLayout(row(label("入力名は選択してコピーできます。名前は固定です。", "micro"),
+        box.addLayout(row(label("入力名はコピーできます。変更は送信停止後に「割り当て」で行います。", "micro"),
                           None, button("閉じる", "", self.accept)))
         self.search.textChanged.connect(self.filter_rows)
         self.filter_rows("")

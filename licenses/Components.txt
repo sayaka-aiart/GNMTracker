@@ -1,4 +1,4 @@
-GNM Tracker 0.54.4 Windows x64 - standard runtime
+GNM Tracker 0.55.0 Windows x64 - standard runtime
 Python 3.12.10 (PSF and bundled licenses, vcruntime140 and vcruntime140_1 removed): payload/python.zip / LICENSE.txt
 FFmpeg 9.1 (LGPL 2.1 or later) in the av wheel. Microsoft DirectML 1.15.4 in ONNX Runtime. See THIRD_PARTY.en.md.
 The 1gnm files are repackaged for this application. See RUNTIME.en.md for sources and modifications.

@@ -6,10 +6,11 @@ import threading
 import time
 from collections import deque
 from dataclasses import dataclass, fields
+from functools import lru_cache
 
 import numpy as np
 
-from . import geometry
+from . import assignments, geometry
 from . import openxr as xr
 from .outputs import NAMES, Motion
 from .response import reflect
@@ -222,25 +223,52 @@ def values(motion, *, openxr=False, geometry_keys=(), orientation=DEFAULT_ORIENT
     return out
 
 
-def prepare(api, token_file, status, *, openxr=False, geometry_keys=(), prompt=True):
+@lru_cache(maxsize=1)
+def sources():
+    return (*values(Motion.rest(), openxr=True), *geometry.BY_PARAM)
+
+
+def native_range(key, registered):
+    if key.startswith(("FaceAngle", "FacePosition")):
+        span = {"FaceAngleZ": 90, "FacePositionX": 15, "FacePositionY": 15, "FacePositionZ": 10}.get(key, 30)
+        return registered.get(key, (-span, span))
+    if key in ("MouthPucker", "MouthPressLipOpen"):
+        return -1., 0.
+    if key in ("MouthX", "EyeLeftX", "EyeLeftY", "EyeRightX", "EyeRightY"):
+        return -1., 1.
+    return lower_bound(key), 1.
+
+
+def input_ranges(inputs):
+    return {p["name"]: (p["min"], p["max"])
+            for p in inputs["defaultParameters"] + inputs["customParameters"]
+            if -1e6 <= p["min"] < p["max"] <= 1e6}
+
+
+def discover(directory, stopped, status):
+    """Read the local registry without sending motion or creating parameters."""
+    with local_socket() as ws:
+        api = Vts(ws, stopped)
+        api.authorize(directory / "vts-direct.dpapi", IDENTITY, status=status)
+        inputs = api.call("InputParameterList")
+        return inputs.get("modelName", ""), input_ranges(inputs)
+
+
+def prepare(api, token_file, status, *, openxr=False, geometry_keys=(), prompt=True,
+            rules=None, on_inputs=None):
+    rules = rules or {}
     plugin = api.authorize(token_file, IDENTITY, prompt=prompt, status=status)
     if api.stopped.is_set():
         return {}
     status("VTS の入力を確認中")
     inputs = api.call("InputParameterList")
-    limits = {p["name"]: (p["min"], p["max"]) for p in inputs["defaultParameters"]}
-    if not {"FaceAngleX", "MouthOpen", "EyeOpenLeft"} <= limits.keys():
+    defaults = {p["name"] for p in inputs["defaultParameters"]}
+    registered = input_ranges(inputs)
+    if not {"FaceAngleX", "MouthOpen", "EyeOpenLeft"} <= defaults & registered.keys():
         raise VtsError("VTS の標準入力を確認できません。")
-    for p in inputs["customParameters"]:
-        name = p["name"]
-        if p["addedBy"] in (
-            "VBridger",
-            "GNM Tracker Corners",
-            IDENTITY["pluginName"],
-            "Mimic Track Corners",
-            "Mimic Track Direct",
-        ):
-            limits[name] = (p["min"], p["max"])
+    owners = {p["name"]: p["addedBy"] for p in inputs["customParameters"]}
+    compatible = {"VBridger", "GNM Tracker Corners", IDENTITY["pluginName"],
+                  "Mimic Track Corners", "Mimic Track Direct"}
     custom = dict(CUSTOM)
     if openxr:
         custom.update(zip(xr.PARAMS, xr.TIPS, strict=True))
@@ -248,37 +276,61 @@ def prepare(api, token_file, status, *, openxr=False, geometry_keys=(), prompt=T
         (c.param, c.label + "（正方向は" + c.positive + "）")
         for c in geometry.selection(geometry_keys)
     )
-    check_capacity(
-        inputs["customParameters"], custom, (plugin or IDENTITY)["pluginName"]
-    )
-    for name, tip in custom.items():
+    # Reserve selected inputs before optional legacy aliases. Check all limits
+    # before creating anything. Only an explicit assignment can use other plugins.
+    wanted, create, optional = {}, {}, set()
+    original = set()
+    for key in values(Motion.rest(), openxr=openxr, geometry_keys=geometry_keys):
+        rule = rules.get(key, assignments.DEFAULT)
+        if not rule.enabled:
+            continue
+        name = rule.target or key
+        if name in defaults:
+            if name in registered:
+                wanted[name] = registered[name]
+        elif key in custom or rule.target:
+            if key == name:
+                original.add(name)
+                if name in owners and owners[name] not in compatible:
+                    raise Denied(name + " の登録元または値の範囲が一致しません。")
+            if name in owners:
+                if name not in registered:
+                    raise Denied(name + " の登録元または値の範囲が一致しません。")
+                wanted[name] = registered[name]
+            else:
+                if not assignments.can_create_vts(name):
+                    raise Denied("VTS の送信名を確認してください。登録済みの入力は「VTS から取得」で選べます。")
+                bounds = native_range(key, registered)
+                if rule.target:
+                    bounds = rule.bounds or bounds
+                wanted[name] = bounds
+                create[name] = custom.get(key, key)
+        elif owners.get(name) in compatible and name in registered:
+            optional.add(name)
+    free = 100 - len(wanted.keys() - defaults)
+    if free < 0:
+        raise Denied("VTSの登録枠が不足しています。既存入力を残すため追加登録を中止しました。")
+    for name in owners:
+        if name in optional and free:
+            wanted[name] = registered[name]
+            free -= 1
+    if not wanted:
+        raise Denied("送信する入力がありません。割り当てを確認してください。")
+    check_capacity(inputs["customParameters"], original | create.keys(),
+                   (plugin or IDENTITY)["pluginName"])
+    for name, tip in create.items():
         if api.stopped.is_set():
             return {}
-        if name not in limits:
-            lower = lower_bound(name)
-            api.call(
-                "ParameterCreation",
-                {
-                    "parameterName": name,
-                    "min": lower,
-                    "max": 1.0,
-                    "defaultValue": 0.0,
-                    "explanation": "GNM Tracker Direct / 本人の" + tip,
-                },
-            )
-            limits[name] = (lower, 1.0)
-    # Preset parameters take priority over optional third-party aliases.
-    # The default VTS inputs are separate from the 100 custom slots.
-    optional = set(values(Motion.rest())) - CUSTOM.keys()
-    free = 100 - len(custom)
-    for p in inputs["customParameters"]:
-        key = p["name"]
-        if key in limits and key in optional:
-            if free <= 0:
-                limits.pop(key)
-            else:
-                free -= 1
-    return limits
+        low, high = wanted[name]
+        api.call("ParameterCreation", {
+            "parameterName": name, "min": low, "max": high,
+            "defaultValue": min(high, max(low, 0.)),
+            "explanation": "GNM Tracker Direct / 本人の" + tip,
+        })
+        registered[name] = wanted[name]
+    if on_inputs:
+        on_inputs(inputs.get("modelName", ""), registered)
+    return wanted
 
 
 class Direct:
@@ -291,7 +343,11 @@ class Direct:
     RETRY = 1.5
 
     def __init__(self, directory, *, openxr=False, geometry_keys=(), orientation=DEFAULT_ORIENTATION,
-                 eyes=DEFAULT_EYES):
+                 eyes=DEFAULT_EYES, rules=None):
+        self.rules = dict(rules or {})
+        if self.rules:
+            assignments.validate(self.rules, sources(), direct=True)
+        self.registry = ("", {})
         self.geometry_keys = tuple(geometry_keys)
         self.openxr = openxr
         self.orientation = orientation
@@ -335,6 +391,9 @@ class Direct:
     def _status(self, message):
         self.status = message
 
+    def _registered(self, model, ranges):
+        self.registry = model, ranges
+
     def _prepare(self, api):
         return prepare(
             api,
@@ -342,6 +401,8 @@ class Direct:
             self._status,
             openxr=self.openxr,
             geometry_keys=self.geometry_keys,
+            rules=self.rules,
+            on_inputs=self._registered,
             # VTS must never show a permission dialog in the middle of a stream.
             prompt=not self.reconnecting,
         )
@@ -352,9 +413,18 @@ class Direct:
             motion, openxr=self.openxr, geometry_keys=self.geometry_keys,
             orientation=self.orientation, eyes=self.eyes, tracked=tracked,
         ).items():
-            if key in limits:
-                low, high = limits[key]
-                params.append({"id": key, "value": min(high, max(low, value))})
+            rule = self.rules.get(key)
+            if rule and not rule.enabled:
+                continue
+            name = (rule.target or key) if rule else key
+            if name not in limits:
+                continue
+            low, high = limits[name]
+            if rule:
+                value = rule.convert(value, native_range(key, self.registry[1]), (low, high) if rule.target else None)
+            if not rule or not rule.bounds:
+                value = min(high, max(low, value))
+            params.append({"id": name, "value": value})
         return {"mode": "set", "faceFound": bool(tracked), "parameterValues": params}
 
     def _stream(self):
