@@ -1,4 +1,4 @@
-# Windows 0.54.3 Visual C++ 自動確認版のビルド
+# Windows 0.54.4 Visual C++ 自動確認版のビルド
 
 標準 Hybrid を対象にする。ビルドには専用の作業ツリーを使う。GitHubの配布ファイルは上書きしない。
 

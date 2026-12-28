@@ -23,11 +23,11 @@ The GNM Tracker contributors provide the CPU tongue lift model (`src/tongue-lift
 
 The GNM Tracker contributors distribute the Hybrid mapper (`src/bundled_hybrid.npz`) and cheek and mouth correction (`src/face_delta.npz`) under Apache-2.0. These files contain inference parameters only. Personal mappers, recordings, teacher outputs and recording identifiers are excluded.
 
-`GNMTracker-0.54.3-Windows-x64.zip` includes the launcher, application, models, required Google GNM modules, synthetic demos, runtime, file hashes and licenses.
+`GNMTracker-0.54.4-Windows-x64.zip` includes the launcher, application, models, required Google GNM modules, synthetic demos, runtime, file hashes and licenses.
 
-`GNMTracker-0.54.3-Setup-x64.exe` packages the same files with a GPU check and progress helper using [Inno Setup](https://jrsoftware.org/inno-setup), copyright Jordan Russell, Martijn Laan and contributors.
+`GNMTracker-0.54.4-Setup-x64.exe` packages the same files with a GPU check and progress helper using [Inno Setup](https://jrsoftware.org/inno-setup), copyright Jordan Russell, Martijn Laan and contributors.
 
-Python, Qt, PyAV, FFmpeg, [ONNX Runtime DirectML](https://pypi.org/project/onnxruntime-directml/1.24.4/) and other runtime packages are included. Corresponding source is available in `GNMTracker-0.54.3-ThirdParty-Sources.zip`. See [runtime terms and replacement instructions](RUNTIME.en.md).
+Python, Qt, PyAV, FFmpeg, [ONNX Runtime DirectML](https://pypi.org/project/onnxruntime-directml/1.24.4/) and other runtime packages are included. Corresponding source is available in `GNMTracker-0.54.4-ThirdParty-Sources.zip`. See [runtime terms and replacement instructions](RUNTIME.en.md).
 
 - **Qt for Python 6.12.1** — See [Qt guidance](https://www.qt.io/development/open-source-lgpl-obligations) and [LGPLv3 section 4](licenses/LGPL-3.0.txt). The package includes notices, GPLv3 and LGPLv3 texts, source links and instructions for replacing dynamically loaded libraries.
 

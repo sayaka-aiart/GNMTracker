@@ -24,6 +24,9 @@ HOLD_SECONDS = 3.0
 CHECK_COUNT = 8
 UNSURE_MM = 3.0
 OTHER_FACE_MM = 4.0
+# A face cut off by the image edge gives a biased shape. Below this visible share,
+# keep the shape already learned from the whole face.
+WHOLE_FACE = 0.9
 
 
 class LandmarkFit:
@@ -94,6 +97,7 @@ class LandmarkFit:
         self.previous = None
         self.held = None
         self.recent = []
+        self.partial = False  # Only cut-off faces have contributed to the mean so far.
 
     def release(self):
         """Forget the motion after a short loss, but not the shape of the face."""
@@ -121,7 +125,15 @@ class LandmarkFit:
         self.held = None
         self.recent = []
 
-    def skin(self, ident, exp, rot, trans, reused):
+    def skin(self, ident, exp, rot, trans, reused, whole=True):
+        if not reused:
+            if self.mean is None:
+                self.partial = not whole
+            elif self.partial and whole:
+                # Let the first complete views outweigh the provisional shape.
+                self.partial = False
+                self.count = min(self.count, 4)
+            reused = not whole and not self.partial
         if not reused:
             self.count += 1
         update = self.count <= 24 or self.count % 12 == 0
@@ -151,14 +163,14 @@ class LandmarkFit:
         points = (R @ local[:, :, None])[:, :, 0] + self.weights @ shifts
         return points, R, pose[1], world[1]
 
-    def linearize(self, g, reused):
+    def linearize(self, g, reused, whole=True):
         # The prior and identity mean are fixed until the next estimate.
         # Cache only the projection geometry, never image residuals or fitted motion.
         if reused and self._linear_prior is g:
             return self._linear_geometry
         self._linear_prior = self._linear_geometry = None
         points, rotations, face, center = self.skin(
-            g.identity[0], g.expression[0], g.rotations[0], g.translation[0], reused
+            g.identity[0], g.expression[0], g.rotations[0], g.translation[0], reused, whole
         )
         if points[:, 2].min() < 0.03:
             return None
@@ -198,14 +210,15 @@ class LandmarkFit:
         return delta
 
     def run(self, g, target, sigmas, valid, K, reused=False, *, median=None):
-        geometry = self.linearize(g, reused)
+        complete = valid.all()
+        whole = complete or np.count_nonzero(valid) >= WHOLE_FACE * len(valid)
+        geometry = self.linearize(g, reused, whole)
         if geometry is None:
             return None
         points, rotations, face, center, xy, A = geometry
         exp = g.expression[0].copy()
         f = K[0, 0]
         scale = np.maximum(np.median(sigmas[valid]) if median is None else median, 1.0e-6)
-        complete = valid.all()
         confidence = 2 / (1 + (sigmas / scale) ** 2)
         if not complete:
             confidence = np.where(valid, confidence, 0)

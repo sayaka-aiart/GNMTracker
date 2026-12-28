@@ -29,6 +29,10 @@ from .directml import DirectMLBackend
 from .tongue import Tongue, lift_measurements
 from .tongue_lift import CurlModel
 
+# Smallest share of the landmarks inside the image. The detector was trained on crops that
+# reach past the image edge, so it still places the hidden part of a face that is cut off.
+MIN_VISIBLE = 0.35
+
 
 @dataclass
 class Observation:
@@ -177,6 +181,28 @@ class Tracker:
             self.roi_pts = None
         return result
 
+    def find_face(self, bgr):
+        """Return the corners of the largest face, or None."""
+        h, w = bgr.shape[:2]
+        # YuNet misses most faces cut off by the image edge. Search once more with
+        # an empty margin around the image, but only if the usual search fails.
+        for zoom in (1.0, 2 / 3):
+            ratio = min(320 / w, 320 / h) * zoom
+            rw, rh = round(w * ratio), round(h * ratio)
+            small = np.zeros((320, 320, 3), np.uint8)
+            left, top = (320 - rw) // 2, (320 - rh) // 2
+            small[top : top + rh, left : left + rw] = cv2.resize(bgr, (rw, rh))
+            _, boxes = self.detector.detect(small)
+            if boxes is not None and len(boxes):
+                x, y, bw, bh = max(boxes, key=lambda b: b[2] * b[3] * b[-1])[:4]
+                return (
+                    np.array(
+                        [[x - left, y - top - bh * 0.12], [x + bw - left, y + bh - top]], np.float32
+                    )
+                    / ratio
+                )
+        return None
+
     def extract(self, bgr):
         """Only this stage owns detector state and the next image crop."""
         t0 = time.perf_counter()
@@ -185,31 +211,16 @@ class Tracker:
             f = np.hypot(w, h) / (2 * np.tan(np.deg2rad(self.fov / 2)))
             self.camera = np.array(((f, 0, w * 0.5), (0, f, h * 0.5), (0, 0, 1)), np.float32)
             self.intrinsics_key = w, h, self.fov
-        if self.roi_pts is None:
-            ratio = min(320 / w, 320 / h)
-            rw, rh = round(w * ratio), round(h * ratio)
-            small = np.zeros((320, 320, 3), np.uint8)
-            left, top = (320 - rw) // 2, (320 - rh) // 2
-            small[top : top + rh, left : left + rw] = cv2.resize(bgr, (rw, rh))
-            _, boxes = self.detector.detect(small)
-            if boxes is None or not len(boxes):
-                return None
-            x, y, bw, bh = max(boxes, key=lambda b: b[2] * b[3] * b[-1])[:4]
-            region = (
-                np.array(
-                    [[x - left, y - top - bh * 0.12], [x + bw - left, y + bh - top]], np.float32
-                )
-                / ratio
+        face = self.find_face(bgr) if self.roi_pts is None else self.roi_pts
+        if face is None:
+            return None
+        try:
+            crop = self.glr.roi_from_points(
+                face, image_size=(w, h), clip_to_image=self.glr.crop_to_image
             )
-            crop = self.glr.roi_from_points(region, image_size=(w, h))
-        else:
-            try:
-                crop = self.glr.roi_from_points(
-                    self.roi_pts, image_size=(w, h), clip_to_image=self.glr.crop_to_image
-                )
-            except ValueError:
-                self.roi_pts = None
-                return None
+        except ValueError:
+            self.roi_pts = None
+            return None
         # Static single-face GLR has one image input and no refinement pass.
         # Keep the original GNM decoder and coordinate mapping.
         color = rgb_crop(bgr, crop, self.glr.border_mode)
@@ -220,11 +231,13 @@ class Tracker:
         x, y = pts.T
         visible = np.isfinite(sigma) & (x >= 0) & (y >= 0) & (x < w) & (y < h)
         count = np.count_nonzero(visible)
-        if count < 0.58 * len(visible):
+        if count < MIN_VISIBLE * len(visible):
             self.roi_pts = None
             return None
         med = scratch_median(sigma[visible])
-        roi = pts if count == len(visible) else pts[visible]
+        # Follow the whole face. A crop around the visible part alone would shrink
+        # with every frame at the image edge.
+        roi = pts if count == len(visible) else pts[np.isfinite(pts).all(axis=1)]
         span = max(np.ptp(roi[:, 0]), np.ptp(roi[:, 1]))
         if float(med) > 0.018 or span < 48:
             self.roi_pts = None

@@ -1,4 +1,4 @@
-GNM Tracker  0.54.3  ｜  Windows 11 x64  /  DirectX 12 対応GPU
+GNM Tracker  0.54.4  ｜  Windows 11 x64  /  DirectX 12 対応GPU
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
 ■ 表示言語
@@ -12,18 +12,18 @@ EXE版・ZIP版とも、必要なDLLが不足している場合はMicrosoftか�
 
 ■ インストーラー版を使うとき
 
-GNMTracker-0.54.3-Setup-x64.exe を開き、言語を選び、DirectXの確認結果と利用条件をご確認ください。
+GNMTracker-0.54.4-Setup-x64.exe を開き、言語を選び、DirectXの確認結果と利用条件をご確認ください。
 インストール先とデスクトップのショートカットの有無を選び、「インストール」を押します。
 Google GNM、YuNet、Python、ONNX Runtime DirectMLなどを同梱しています。729点の検出には同梱のONNXモデルを使います。
 システムドライブに2 GB以上の空きを推奨します。合成動画での動作確認が終わるまでお待ちください。
 完了後はスタートメニューの「GNM Tracker」から起動できます。準備を中断した場合もここから再開できます。
 アンインストールはWindowsの「設定」→「アプリ」→「インストールされているアプリ」から行います。
 設定とキャリブレーションのほか、%LOCALAPPDATA%\GNMTracker\shared のモデルと実行ライブラリは残ります。
-0.54.2以前からの更新では保存先のIDが変わるため、初回に同梱の実行環境とモデルを展開します。旧ファイルが約2 GB残る場合があります。詳細は docs\releases\v0.54.3.md と RUNTIME.md にあります。
+0.54.2以前からの更新では保存先のIDが変わるため、初回に同梱の実行環境とモデルを展開します。旧ファイルが約2 GB残る場合があります。詳細は docs\releases\v0.54.4.md と RUNTIME.md にあります。
 
 ■ Windows版ZIPを初めて開くとき
 
-GNMTracker-0.54.3-Windows-x64.zip を使用します。
+GNMTracker-0.54.4-Windows-x64.zip を使用します。
 Source code (zip) は開発用のソース一式です。実行ファイルは Windows-x64.zip に入っています。
 フォルダー一式を新しい書き込み可能な場所に展開し、GNMTracker.exe を起動します。
 右上で言語を選び、「利用条件を読む」で内容を確認し、「同意して開始」を押します。

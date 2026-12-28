@@ -67,7 +67,7 @@ Additional checks after the full setup:
 .\.venv\Scripts\python.exe tools/package.py
 ```
 
-`dist/GNMTracker-0.54.3-Windows-x64.zip` と `.zip.sha256` が出力されます。既存のインストール済みフォルダーは参照しません。新しいフォルダーへ展開して起動し、初回セットアップと `GNMTracker.exe --self-test` の終了コード0を確認します。[ランタイムの取得とライセンス](../RUNTIME.md)を参照してください。
+`dist/GNMTracker-0.54.4-Windows-x64.zip` と `.zip.sha256` が出力されます。既存のインストール済みフォルダーは参照しません。新しいフォルダーへ展開して起動し、初回セットアップと `GNMTracker.exe --self-test` の終了コード0を確認します。[ランタイムの取得とライセンス](../RUNTIME.md)を参照してください。
 
 ### インストーラーのビルド / Windows installer
 
@@ -77,7 +77,7 @@ Additional checks after the full setup:
 .\.venv\Scripts\python.exe tools/build_installer.py
 ```
 
-`dist/GNMTracker-0.54.3-Setup-x64.exe` と `.exe.sha256` が出力されます。ビルドはZIPのハッシュと内容を検査し、専用の一時フォルダーに展開します。実行済みのアプリフォルダーは取り込みません。実行ファイルはコード署名していません。
+`dist/GNMTracker-0.54.4-Setup-x64.exe` と `.exe.sha256` が出力されます。ビルドはZIPのハッシュと内容を検査し、専用の一時フォルダーに展開します。実行済みのアプリフォルダーは取り込みません。実行ファイルはコード署名していません。
 
 通常起動では最初に言語を選びます。インストーラーの `/LANG=english` と `/LANG=japanese` で言語を指定できます。ZIP版の初回画面でも両方を試し、利用条件・進捗・初回起動の言語が一致することを確認します。セットアップはアプリの `runtime/setup-language` に `en` または `ja` を保存します。本体で選択済みの言語は更新時にも保持します。
 
@@ -85,7 +85,7 @@ Additional checks after the full setup:
 - EXE版・ZIP版ともにVisual C++ x64のDLLを確認し、不足時だけMicrosoftから取得してSHA-256を照合します。ログは `runtime/vc-runtime.log` です。
 - Windows Sandboxの新規環境でインストーラーの終了コード、初回テスト、インストール後の自己テストを確認します。`self-test.json` の `hybrid.provider` が `DmlExecutionProvider`、特徴点数が729であることを確認します。
 - `GNMTracker.exe --self-test` で合成動画を追跡します。通常起動し、Hybridの表示、モデル選択欄がないこと、デモの開始・停止を確認します。
-- インストーラーとZIPは `%LOCALAPPDATA%\GNMTracker\shared` を共用します。キャッシュIDはPython、依存パッケージとモデルの固定情報から決まります。[更新時の注意](releases/v0.54.3.md)をご確認ください。
+- インストーラーとZIPは `%LOCALAPPDATA%\GNMTracker\shared` を共用します。キャッシュIDはPython、依存パッケージとモデルの固定情報から決まります。[更新時の注意](releases/v0.54.4.md)をご確認ください。
 
 Use the original installer or untouched ZIP for distribution. Also publish the corresponding third-party source archive built with `python -m tools.package_sources <source-archives>`. Never redistribute a directory after setup.
 
@@ -94,7 +94,7 @@ Use the original installer or untouched ZIP for distribution. Also publish the c
 ```powershell
 .\.venv\Scripts\python.exe tools/build_host.py
 .\.venv\Scripts\python.exe tools/package.py --local-only
-.\dist\GNMTracker-0.54.3\GNMTracker.exe --self-test
+.\dist\GNMTracker-0.54.4\GNMTracker.exe --self-test
 ```
 
 ステップ2が必要です。ローカル版は `dist/_shared/runtime/` と `dist/_shared/models/` に内容のハッシュごとに1セットずつ保存します。各アプリには `shared.json` で参照先を記録します。別ドライブに移す場合はアプリと同じ階層に `_shared` も移します。開発用フォルダーは第三者に配布しないでください。0.38の旧フォルダーが残っている場合、完全一致する大容量ファイルは可能なときにハードリンクで再利用します。共有ファイルの直接編集は避けてください。

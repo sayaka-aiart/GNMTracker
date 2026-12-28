@@ -49,6 +49,54 @@ def wait_for(predicate):
         time.sleep(0.005)
 
 
+def test_raised_tongue_steers_only_direct_openxr_horizontal_inputs(tmp_path):
+    m = Motion.rest()
+    m.blend[INDEX["tongueOut"]] = .55
+    m.xr = np.zeros(len(openxr.PARAMS))
+    m.xr[list(openxr.TONGUE)] = [0., .04, .62, 0.]
+    left, right = "GNMXRTongueLeft", "GNMXRTongueRight"
+    normal = values(m)
+    raw = values(m, openxr=True)
+    before = m.packet(), m.xr.copy()
+    m.tongue_apex = (.24, 1.)
+    corrected = values(m, openxr=True)
+    assert {k for k in raw if raw[k] != corrected[k]} == {left, right}
+    assert corrected[left] == pytest.approx(.24 * 2.15) and corrected[right] == 0
+    mirrored = values(m, openxr=True, orientation=Orientation(mirror=True))
+    assert mirrored[right] == corrected[left] and mirrored[left] == 0
+    assert values(m) == normal and m.packet() == before[0]
+    np.testing.assert_array_equal(m.xr, before[1])
+
+    sender = Direct(tmp_path, openxr=True)
+    limits = {left: (0., .4), right: (0., 1.)}
+
+    def sent(tracked):
+        packet = sender._packet(m, tracked, limits)
+        assert packet["faceFound"] is tracked
+        return {p["id"]: p["value"] for p in packet["parameterValues"]}
+
+    assert sent(True) == {left: .4, right: 0.}
+    assert sent(False) == {left: raw[left], right: raw[right]}
+    m.tongue_apex = (.24, .5)
+    assert values(m, openxr=True)[left] == pytest.approx((.24 * 2.15 - .04) / 2)
+    m.tongue_apex = (.55, 1.)
+    assert values(m, openxr=True)[left] == pytest.approx(np.sqrt(1.2 ** 2 - 1.))
+
+
+@pytest.mark.parametrize("out,up,down,confidence", [
+    (0., .62, 0., 1.), (.08, .62, 0., 1.), (.9, .21, 0., 1.),
+    (.9, 0., .62, 1.), (.9, .62, 0., 0.), (.9, .62, 0., np.nan),
+])
+def test_direct_preserves_both_raw_sides_without_a_confirmed_lift(out, up, down, confidence):
+    m = Motion.rest()
+    m.blend[INDEX["tongueOut"]] = out
+    m.xr = np.zeros(len(openxr.PARAMS))
+    m.xr[list(openxr.TONGUE)] = [.2, .04, up, down]
+    before = values(m, openxr=True)
+    m.tongue_apex = (-.3, confidence)
+    assert values(m, openxr=True) == before
+
+
 def test_mapping():
     m = Motion.rest()
     neutral = values(m)

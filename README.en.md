@@ -4,17 +4,19 @@
 
 > **GNM Tracker is in beta and under active development.** Features and controls may change in future updates.
 
-## Download for Windows (0.54.3 Beta)
+## Download for Windows (0.54.4 Beta)
 
-**[⬇ Installer (recommended)](https://github.com/sayaka-aiart/GNMTracker/releases/download/v0.54.3/GNMTracker-0.54.3-Setup-x64.exe)** · **[⬇ ZIP archive](https://github.com/sayaka-aiart/GNMTracker/releases/download/v0.54.3/GNMTracker-0.54.3-Windows-x64.zip)**
+**[⬇ Installer (recommended)](https://github.com/sayaka-aiart/GNMTracker/releases/download/v0.54.4/GNMTracker-0.54.4-Setup-x64.exe)** · **[⬇ ZIP archive](https://github.com/sayaka-aiart/GNMTracker/releases/download/v0.54.4/GNMTracker-0.54.4-Windows-x64.zip)**
 
-Requires Windows 11 x64 and a DirectX 12 GPU. Only installing a missing or outdated Visual C++ x64 runtime requires internet access. [Release notes and SHA-256 checksums](https://github.com/sayaka-aiart/GNMTracker/releases/tag/v0.54.3)
+Requires Windows 11 x64 and a DirectX 12 GPU. Only installing a missing or outdated Visual C++ x64 runtime requires internet access. [Release notes and SHA-256 checksums](https://github.com/sayaka-aiart/GNMTracker/releases/tag/v0.54.4)
 
 ---
 
 GNM Tracker follows one face in a webcam feed or video and sends expressions, gaze and head rotation to VTube Studio and VRM apps. It runs Google GNM on your PC to estimate 729 facial landmarks and 3D shape. An ordinary webcam is enough.
 
-## Using Hybrid in 0.54.3 Beta
+## Using Hybrid in 0.54.4 Beta
+
+Tracking now keeps the full face in the search area when the camera cuts off part of the face. If too few reliable points remain, the tracker looks for the face again. This works automatically.
 
 Both Windows packages use **Hybrid**. DirectML FP16 detects 729 facial landmarks on the GPU. The CPU estimates 383 expression coefficients, head pose, gaze and cheek motion. Setup requires no model selection or GPU engine build.
 
@@ -30,25 +32,25 @@ Choose the initial language during setup. Use **English** or **日本語** at th
 
 Use Windows 11 x64 with a DirectX 12 GPU. Allow 2 GB of free space. We tested a GeForce RTX 4070 and an integrated AMD Radeon. Compatibility and performance on discrete AMD and Intel GPUs remain unverified.
 
-Download one of the following files from **Releases → v0.54.3 → Assets** on GitHub. The installer is recommended for first-time users. `Source code (zip)` contains the source files for developers.
+Download one of the following files from **Releases → v0.54.4 → Assets** on GitHub. The installer is recommended for first-time users. `Source code (zip)` contains the source files for developers.
 
 | Package | How to install |
 | --- | --- |
-| `GNMTracker-0.54.3-Setup-x64.exe` | Choose **English**, review the DirectX check and terms, then install in a dedicated folder. Launch from the Start menu. |
-| `GNMTracker-0.54.3-Windows-x64.zip` | Extract everything into a new writable folder. Open `GNMTracker.exe`, choose **English**, read the notices under **View terms** and click **Agree and start**. |
+| `GNMTracker-0.54.4-Setup-x64.exe` | Choose **English**, review the DirectX check and terms, then install in a dedicated folder. Launch from the Start menu. |
+| `GNMTracker-0.54.4-Windows-x64.zip` | Extract everything into a new writable folder. Open `GNMTracker.exe`, choose **English**, read the notices under **View terms** and click **Agree and start**. |
 
 The binaries are unsigned. In the download folder, run the PowerShell command for your file. Compare the hash with the first 64 characters in the matching `.sha256` file.
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\GNMTracker-0.54.3-Setup-x64.exe
-Get-FileHash -Algorithm SHA256 .\GNMTracker-0.54.3-Windows-x64.zip
+Get-FileHash -Algorithm SHA256 .\GNMTracker-0.54.4-Setup-x64.exe
+Get-FileHash -Algorithm SHA256 .\GNMTracker-0.54.4-Windows-x64.zip
 ```
 
 Setup verifies the bundled runtime and models against SHA-256 hashes and checks tracking with a synthetic demo. Only a missing or outdated Visual C++ x64 runtime (minimum 14.52.37025) requires a download of about 19 MB from Microsoft. Administrator approval may be required.
 
-**[Upgrading](docs/releases/v0.54.3.md#english)** creates a new shared runtime from the bundled files and keeps existing settings. If you previously selected a personal mapper, choose **Mapper → Apply bundled mapper** to try the new version. [Storage and licenses](RUNTIME.en.md)
+**[Upgrading from 0.54.3](docs/releases/v0.54.4.md#english)** keeps the same shared runtime, models and mapper selection. For ZIP updates, extract to a new folder. [Storage and licenses](RUNTIME.en.md)
 
-The only mapper in this release is the Hybrid inference model. Personal mappers, iPhone comparison recordings and training datasets are excluded. The four original public synthetic demos from Google GNM remain included. Corresponding third-party source is provided separately in `GNMTracker-0.54.3-ThirdParty-Sources.zip`.
+The only mapper in this release is the Hybrid inference model. Personal mappers, iPhone comparison recordings and training datasets are excluded. The four original public synthetic demos from Google GNM remain included. Corresponding third-party source is provided separately in `GNMTracker-0.54.4-ThirdParty-Sources.zip`.
 
 ## Try a demo first
 
@@ -71,6 +73,8 @@ If the app opens in Japanese, click **English** at the top right of the main win
 | VMC · VRM apps | Enable VMC Protocol in the receiving app and match the port and expression names. The default is UDP `127.0.0.1:39539`. |
 
 Hybrid checks jaw movement and tongue position to reduce false tongue extension when you open your mouth wide or a microphone or drink covers your lips. The meters and all output routes share this check, including the four tongue directions in VPOYO. iPhone comparisons keep the values from before this check for analysis.
+
+In Hybrid, enable **Expression settings → Refine eyes, brows, cheeks and mouth** to track sideways movement of a raised tongue in both VPOYO presets and in VTube Studio direct mode. For direct mode, enable **OpenXR extras** and map `GNMXRTongueLeft` and `GNMXRTongueRight` on the model. The sender uses the usual left and right inputs when the tip is hidden or the tongue is lowered. Extension and height stay unchanged.
 
 ### Match VTube Studio to the preview
 
@@ -95,8 +99,6 @@ The preset combines gaze into four directions shared by both eyes, freeing four 
 Leave `tongueOut`, `mouthDimpleLeft/Right` and `mouthRollUpper/Lower` on **自動** (Auto). Register a neutral pose with your tongue inside your mouth, then start sending. The four directions work with **OpenXR extras** off. Turning it on adds the remaining 18 channels. Restore the eight inputs to Auto when returning to standard output.
 
 Both VPOYO presets preserve the two mouth corner values. As a smile deepens, the sender reduces simultaneous upper and lower lip shrugs (`mouthShrugUpper` and `mouthShrugLower`) by up to 72%. This adjustment fades out when you open or purse your lips, puff your cheeks or stick out your tongue. It applies only to VPOYO output.
-
-In Hybrid, enable **Expression settings → Refine eyes, brows, cheeks and mouth** to track sideways movement of a raised tongue in both VPOYO presets. The sender uses the visible tip when it can locate it and falls back to the usual left and right inputs otherwise. This leaves tongue extension, height and other output routes unchanged.
 
 **Shared gaze + 4 OpenXR tongue directions** reverses only the horizontal tongue signals after applying your mirror setting. Keep the assignments in the table above. If you previously swapped the two tongue directions by hand, restore the assignments shown above.
 
@@ -132,7 +134,7 @@ Each row of `mapper_training.npz` pairs 729 webcam landmarks, 383 expression coe
 
 ### Tracking rate and latency
 
-On Windows 11 with a Ryzen 9 9900X, GeForce RTX 4070 and integrated AMD Radeon, we replayed the same 720p 60 fps video. GNM synthetic demos 2, 3 and 1 each looped back and forth for 12 seconds. We registered a neutral pose with the bundled Mapper and ran each configuration once for 30 seconds after a three-second warm-up. Interpolation, external output and preview rendering were off.
+In the previous Hybrid benchmark on Windows 11 with a Ryzen 9 9900X, GeForce RTX 4070 and integrated AMD Radeon, we replayed the same 720p 60 fps video. GNM synthetic demos 2, 3 and 1 each looped back and forth for 12 seconds. We registered a neutral pose with the bundled Mapper and ran each configuration once for 30 seconds after a three-second warm-up. Interpolation, external output and preview rendering were off.
 
 | GPU selection | Tracked frames | Actual rate | Median latency | 95th percentile |
 | --- | ---: | ---: | ---: | ---: |

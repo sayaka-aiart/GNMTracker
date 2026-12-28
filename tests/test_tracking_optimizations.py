@@ -130,6 +130,53 @@ def test_short_loss_keeps_the_face_but_another_person_starts_over(head):
     assert fit.mean is None and fit.held is None
 
 
+def test_cut_off_face_does_not_change_the_learned_shape(head):
+    _, path, ids = head
+    fit = LandmarkFit(path, ids)
+    rng = np.random.default_rng(6)
+    true, biased = (rng.normal(size=253).astype("f") * 0.3 for _ in range(2))
+
+    def see(ident, frames, whole):
+        for _ in range(frames):
+            fit.skin(ident, np.zeros(383, "f"), np.zeros((4, 3), "f"), np.zeros(3, "f"), False, whole)
+
+    see(true, 40, True)
+    neutral, count = fit.neutral.copy(), fit.count
+    see(biased, 60, False)
+    assert np.array_equal(fit.neutral, neutral) and fit.count == count
+    # Nor is a returning, still cut-off face mistaken for another person.
+    fit.release()
+    see(-5 * true, 3 * CHECK_COUNT, False)
+    assert np.array_equal(fit.neutral, neutral) and fit.held is not None
+    see(true, CHECK_COUNT, True)
+    np.testing.assert_allclose(fit.mean, true, atol=1e-5)
+    assert fit.held is None
+
+    # A camera that never shows the whole face still gets an averaged shape.
+    fit.reset()
+    see(biased, 12, False)
+    see(biased + 0.1, 12, False)
+    np.testing.assert_allclose(fit.mean, biased + 0.05, atol=1e-5)
+    # The first complete views then replace most of it, without a jump.
+    before = fit.mean.copy()
+    see(true, 1, True)
+    np.testing.assert_allclose(fit.mean, 0.8 * before + 0.2 * true, atol=1e-5)
+    see(true, 19, True)
+    np.testing.assert_allclose(fit.mean, before / 6 + true * 5 / 6, atol=1e-5)
+    see(biased, 5, False)
+    np.testing.assert_allclose(fit.mean, before / 6 + true * 5 / 6, atol=1e-5)
+
+
+@pytest.mark.parametrize("visible, whole", [(729, True), (660, True), (650, False), (300, False)])
+def test_shape_updates_need_nine_tenths_of_the_landmarks(head, visible, whole):
+    _, path, ids = head
+    fit = LandmarkFit(path, ids)
+    valid = np.arange(729) < visible
+    with patch.object(fit, "linearize", return_value=None) as step:
+        assert fit.run(None, np.zeros((729, 2), "f"), np.ones(729, "f"), valid, np.eye(3)) is None
+    assert bool(step.call_args.args[-1]) is whole
+
+
 def test_long_loss_and_video_loop_reset_the_face():
     tracker = Tracker.__new__(Tracker)
     calls = []

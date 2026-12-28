@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import math
 import struct
 import time
 from dataclasses import dataclass, fields
@@ -79,7 +78,7 @@ SHARED_TONGUE = [INDEX[key] for key, _, _ in VPOYO_SHARED[4:]]
 # The GNMXRTongue morphs move horizontally opposite to the shared gaze bank.
 # Reverse only the two outgoing carriers, after reading the eyes and mirroring.
 SHARED_TONGUE_OUTPUT = [SHARED_TONGUE[1], SHARED_TONGUE[0], *SHARED_TONGUE[2:]]
-TONGUE_XR = tuple(xr.PARAMS.index(name) for name in VPOYO_TONGUE.values())
+TONGUE_XR = xr.TONGUE
 TONGUE_INPUTS = [INDEX[name] for name in VPOYO_TONGUE]
 OUT = INDEX["tongueOut"]
 
@@ -221,29 +220,8 @@ def _vpoyo_tongue(b, values, tracked, inputs, apex=None):
         b[OUT] = 0
         b[inputs] = 0
         return
-    left, right, up, down = (values[i] for i in TONGUE_XR)
-    x, y = left - right, up - down
-    # Curling the tongue reduces its forward projection. Let a clear direction
-    # support extension, but never unfold a retracted tongue on direction alone.
-    out = float(b[OUT])
-    reach = math.hypot(
-        _gate(out, .04, .64), _gate(abs(x), .016, .39), _gate(abs(y), .016, .36),
-    )
-    extension = _gate(out, .02, .165) * min(1., reach)
-    # Cancel opposing inputs *after* any frame interpolation, so a sweep
-    # crosses the centre cleanly. Bound diagonals before combining VRM morphs.
-    x = math.copysign(_gate(abs(x), .016, .39) ** .83, x)
-    y = _gate(y, .016, .47) - _gate(-y, .016, .36)
-    scale = extension / max(1., math.hypot(x, y) / 1.2)
-    side, vertical = scale * x, scale * y
-    if apex is not None and vertical > .51 and extension > .66:
-        # Only steer a confirmed upward curl. Keep the computed extension,
-        # height and diagonal limit even when replacing a strong side input.
-        offset, confidence = apex
-        amount = _gate(vertical, .51, .86) * _gate(extension, .66, .92) * confidence
-        limit = min(extension, math.sqrt(max(0., (1.2 * extension) ** 2 - vertical ** 2)))
-        target = max(-limit, min(limit, offset * 2.15 * extension))
-        side += amount * (target - side)
+    extension, side, vertical = xr.tongue_axes(values, float(b[OUT]))
+    side = xr.raised_tongue_side(side, extension, vertical, apex)
     b[OUT] = extension
     b[inputs] = [max(0., v) for v in (side, -side, vertical, -vertical)]
 

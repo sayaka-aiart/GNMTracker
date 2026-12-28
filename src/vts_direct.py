@@ -125,7 +125,8 @@ class EyeResponse:
 DEFAULT_EYES = EyeResponse()
 
 
-def values(motion, *, openxr=False, geometry_keys=(), orientation=DEFAULT_ORIENTATION, eyes=DEFAULT_EYES):
+def values(motion, *, openxr=False, geometry_keys=(), orientation=DEFAULT_ORIENTATION,
+           eyes=DEFAULT_EYES, tracked=True):
     """Translate calibrated performer coordinates into VTS inputs, before model mapping."""
     if (
         motion.blend.shape != (52,)
@@ -199,7 +200,17 @@ def values(motion, *, openxr=False, geometry_keys=(), orientation=DEFAULT_ORIENT
     out.update(zip(CHEW_PARAMS, chew_channels(motion), strict=True))
     out["Brows"] = (out["BrowLeftY"] + out["BrowRightY"]) / 2
     if openxr:
-        out.update(zip(xr.PARAMS, xr.output(motion), strict=True))
+        weights = xr.output(motion)
+        out.update(zip(xr.PARAMS, weights, strict=True))
+        if tracked and motion.tongue_apex is not None:
+            # VTS keeps its native range and direction. Only borrow VPOYO's
+            # lift test and tip correction, after calibration and mirroring.
+            extension, _, vertical = xr.tongue_axes(weights, out["TongueOut"])
+            side = out["GNMXRTongueLeft"] - out["GNMXRTongueRight"]
+            corrected = xr.raised_tongue_side(side, extension, vertical, motion.tongue_apex)
+            if corrected != side:
+                out["GNMXRTongueLeft"] = max(0., corrected)
+                out["GNMXRTongueRight"] = max(0., -corrected)
     if geometry_keys:
         out.update(
             zip(
@@ -339,7 +350,7 @@ class Direct:
         params = []
         for key, value in values(
             motion, openxr=self.openxr, geometry_keys=self.geometry_keys,
-            orientation=self.orientation, eyes=self.eyes,
+            orientation=self.orientation, eyes=self.eyes, tracked=tracked,
         ).items():
             if key in limits:
                 low, high = limits[key]

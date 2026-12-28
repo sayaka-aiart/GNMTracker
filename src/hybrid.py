@@ -70,8 +70,7 @@ class MotionEstimator:
         return exp, y[16:], rot, center, neck
 
     def predict(self, obs, fit):
-        if not obs.visible[[175, 186, 546, 557]].all():
-            return None
+        # The eye corners may lie past the image edge, where the detector still places them.
         v = self.estimate(obs.points, obs.camera)
         if v is None:
             return None

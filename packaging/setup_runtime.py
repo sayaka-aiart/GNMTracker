@@ -24,7 +24,7 @@ PAYLOAD = ROOT / "payload"
 HEAD_SHA256 = "58444d55e3ebec8acc6cfcbaa104c97cf5a418edd0bdd35d5a4a84cca71c6094"
 LOCK = ROOT / "packaging/windows.lock"
 MODEL_LOCK = ROOT / "packaging/models.lock"
-VERSION = "0.54.3"
+VERSION = "0.54.4"
 
 
 def digest(path):

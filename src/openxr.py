@@ -1,5 +1,7 @@
 """Independent GNM v4 expression weights lost or averaged in the ARKit projection."""
 
+import math
+
 import numpy as np
 
 # This order is also the on-disk profile order. Resolve model offsets by name.
@@ -30,6 +32,7 @@ CHANNELS = (
 )
 NAMES, PARAMS, TIPS = zip(*CHANNELS, strict=True)
 REST = (0.0,) * len(CHANNELS)
+TONGUE = tuple(NAMES.index("tongue_" + name) for name in ("left", "right", "up", "down"))
 
 
 def indices(model_names):
@@ -47,6 +50,41 @@ def checked(values, upper=1.0):
 
 def output(motion):
     return REST if motion.xr is None else tuple(checked(motion.xr).tolist())
+
+
+def _gate(value, start, end):
+    return min(1.0, max(0.0, (value - start) / (end - start)))
+
+
+def tongue_axes(values, out):
+    """Compute the VPOYO pose, also used to detect a raised tongue for VTS."""
+    left, right, up, down = (values[i] for i in TONGUE)
+    x, y = left - right, up - down
+    # Curling the tongue reduces its forward projection. Let a clear direction
+    # support extension, but never unfold a retracted tongue on direction alone.
+    reach = math.hypot(
+        _gate(out, .04, .64), _gate(abs(x), .016, .39), _gate(abs(y), .016, .36),
+    )
+    extension = _gate(out, .02, .165) * min(1., reach)
+    # Cancel opposing inputs *after* any frame interpolation, so a sweep
+    # crosses the centre cleanly. Bound diagonals before combining VRM morphs.
+    x = math.copysign(_gate(abs(x), .016, .39) ** .83, x)
+    y = _gate(y, .016, .47) - _gate(-y, .016, .36)
+    scale = extension / max(1., math.hypot(x, y) / 1.2)
+    return extension, scale * x, scale * y
+
+
+def raised_tongue_side(side, extension, vertical, apex):
+    """Steer the sender's own horizontal input only during a confirmed upward curl."""
+    if apex is None or vertical <= .51 or extension <= .66:
+        return side
+    offset, confidence = apex
+    if not math.isfinite(offset) or not 0 < confidence <= 1:
+        return side
+    amount = _gate(vertical, .51, .86) * _gate(extension, .66, .92) * confidence
+    limit = min(extension, math.sqrt(max(0., (1.2 * extension) ** 2 - vertical ** 2)))
+    target = max(-limit, min(limit, offset * 2.15 * extension))
+    return side + amount * (target - side)
 
 
 def adjust(raw, profile, previous, dt):

@@ -1,4 +1,4 @@
-# GNM Tracker 0.54.3 Windows x64 – corresponding source
+# GNM Tracker 0.54.4 Windows x64 – corresponding source
 
 このZIPは任意の開発用資料です。通常の利用にはインストーラーまたはWindows版ZIPだけが必要です。ソース一式は実行ファイルと同じ配布ページに無償で掲載し、バイナリ提供中は常に取得できる状態を維持してください。ライブラリの変更・交換は RUNTIME.md を参照してください。
 
