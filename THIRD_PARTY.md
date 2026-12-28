@@ -24,14 +24,24 @@ GNM Trackerの独自コードには[Apache License 2.0](LICENSE)を適用しま�
 
 GNM Tracker独自の舌上げ用CPUモデル（`src/tongue-lift.onnx`）はApache-2.0で配布します。学習用動画8本とGoogle GNMのデモ3本の口元を使い、GMRの推定値を教師として学習しました。重みファイルに映像は含まれません。SHA-256 は `b110e4096067ddf9ffc093773ed14701f42b4e2745fe35fbecc4c4498b9f5a94` です。
 
-`GNMTracker-0.54.2-Windows-x64.zip` には、ランチャーとソース、アプリ、改変版GLR、HybridとMapperの重み、Google GNMの必要なコードと合成デモ4本、取得先・SHA-256、ライセンス原文を収録しています。
+Hybridの同梱Mapper（`src/bundled_hybrid.npz`）と頬・口元の補正用モデル（`src/face_delta.npz`）はGNM Tracker独自の推論用係数で、Apache-2.0で配布します。個人用Mapper、収録データ、教師出力、記録の識別情報は含みません。
 
-Microsoft Visual C++ Redistributable x64 は同梱しません。DLL不足時は、[Microsoftの配布元](https://learn.microsoft.com/ja-jp/cpp/windows/latest-supported-vc-redist?view=msvc-170) からバージョン14.52.37025.0を取得し、同社のインストーラーで導入します。取得先とSHA-256は `packaging/Launcher.cs` にあります。
+`GNMTracker-0.54.3-Windows-x64.zip` にはランチャー、アプリ、モデル、Google GNMの必要なコードと合成デモ、実行環境、照合値、ライセンスを収録しています。
 
-専用インストーラー `GNMTracker-0.54.2-Setup-x64.exe` は、このZIPの内容とGPUの確認・進捗表示用の補助プログラムを [Inno Setup](https://jrsoftware.org/inno-setup) でまとめたものです。Inno Setup は Jordan Russell と Martijn Laan らの著作物です。
+Visual C++ x64（14.52.37025以上）が揃っていれば、標準のHybridは追加ダウンロードなしで導入できます。不足時だけMicrosoftから約19 MBを取得し、SHA-256照合後にインストールします。管理者の承認や再起動を求められることがあります。
 
-Python、Qt、PyAV、FFmpeg、[ONNX Runtime DirectML](https://pypi.org/project/onnxruntime-directml/1.24.4/) などの実行ライブラリは初回に各配布元から取得します。ライセンスと第三者表記の保存先は [RUNTIME.md](RUNTIME.md) を参照してください。
+専用インストーラー `GNMTracker-0.54.3-Setup-x64.exe` は、このZIPの内容とGPUの確認・進捗表示用の補助プログラムを [Inno Setup](https://jrsoftware.org/inno-setup) でまとめたものです。Inno Setup は Jordan Russell と Martijn Laan らの著作物です。
 
-- **Qt for Python 6.12.1**　[Qtの案内](https://www.qt.io/development/open-source-lgpl-obligations)と[LGPLv3第4条](licenses/LGPL-3.0.txt)に沿い、利用表示、GPLv3・LGPLv3原文、動的リンク、差し替え方法、ソース入手先を用意しています。Qtのバイナリを同梱する形に変更する場合は、対応するソースの提供や各モジュールの条件を改めて確認してください。
+Python、Qt、PyAV、FFmpeg、[ONNX Runtime DirectML](https://pypi.org/project/onnxruntime-directml/1.24.4/) などを同梱しています。対応ソースは `GNMTracker-0.54.3-ThirdParty-Sources.zip` で提供します。[利用条件と差し替え方法](RUNTIME.md)
+
+- **Qt for Python 6.12.1**　[Qtの案内](https://www.qt.io/development/open-source-lgpl-obligations)と[LGPLv3第4条](licenses/LGPL-3.0.txt)に沿い、利用表示、GPLv3・LGPLv3原文、動的リンク、差し替え方法、ソース入手先を用意しています。
 
 `--local-only` で作る開発用フォルダーとインストール後のフォルダーは公開対象外です。依存ファイルの追加や更新時は、対象版の利用条件、ダウンロード元、ハッシュとZIPの検査を更新してください。
+
+## Windows実行環境の変更点
+
+- [構成一覧](licenses/Components.txt) の 1gnm は本アプリ向けの再構成版です。PyAV 19.1.0を未改変のFFmpeg 9.1共有版（LGPL 2.1以降）とソースから構築しました。GPL機能、nonfree、x264、x265は無効です。OpenCV 5.1.0.95から別のFFmpegプラグインを除き、除外した機能に関する元の表記も保持しました。
+- PySide6 EssentialsとShiboken6 6.12.1はCore、Gui、Widgets、Svgと関連プラグインに絞りました。QML、Lottie、Quick Timeline、開発ツールは含みません。[Qtの第三者表示](licenses/Qt-ThirdParty.txt)
+- ONNX Runtime 1.24.4はMITです。Microsoft DirectML 1.15.4 DLLには[独自の条件](licenses/DirectML.txt)と[第三者表示](licenses/DirectML-Notices.txt)があります。Rtreeは[libspatialindex 2.1.0](licenses/libspatialindex.txt)を使用します。Pythonの原文はpayload/python.zip内のLICENSE.txtです。[対応ソースと差し替え手順](RUNTIME.md)
+
+Python 3.12.10の埋め込み版からvcruntime DLL 2個を除外しました。NumPy、ml_dtypes、cv2_enumerate_camerasは個別のmsvcp140を除外し、拡張モジュール計4個の依存先をWindowsの標準名msvcp140.dllへ戻した変更版です。MicrosoftのDLL本体は改変していません。元のライセンス表記は各パッケージにあります。

@@ -135,7 +135,7 @@ def test_profile_source_is_one_folder_name():
     "models/mapper/metadata.json", "models/yunet.onnx", "model.tflite", "MODEL.ONNX",
     "tracking_head.npz", "_shared/runtime/anything.py", "shared.json",
     "src/hybrid_v4_copy.npz", "src/head-0.npz", "src/landmark383.npz",
-    "src/mapper_training.npz", "startup-mapper.npz", "src/bundled_mapper_copy.npz",
+    "src/mapper_training.npz", "startup-mapper.npz", "src/bundled_mapper_copy.npz", "src/bundled_hybrid_copy.npz",
     "webcam.csv", "iphone.csv", "test/aligned.csv", "summary.csv", "settings-v048.json",
     "nested/comparison.json", "docs/capture.png", "private.mp4",
     "vendor/google-gnm/gnm/prediction/fitter/sample_data/video/set_05/clip_01.mp4",
@@ -166,17 +166,17 @@ def test_runtime_pins_match_versions_and_sources(tmp_path):
             list(setup["pins"](lock))
 
 
-def test_modified_download_is_not_installed(tmp_path, monkeypatch):
+def test_modified_bundled_wheel_is_not_installed(tmp_path, monkeypatch):
     setup = runpy.run_path(str(package.ROOT / "packaging/setup_runtime.py"))
-    fetch = setup["fetch"]
-    monkeypatch.setitem(fetch.__globals__, "RUNTIME", tmp_path)
-    monkeypatch.setenv("SystemRoot", str(tmp_path))
-    def substitute(command, check):
-        Path(command[-1]).write_bytes(b"unexpected contents")
-    monkeypatch.setattr(setup["subprocess"], "run", substitute)
-    with pytest.raises(ValueError, match="SHA-256"):
-        fetch(hashlib.sha256(b"wanted").hexdigest(), "https://files.pythonhosted.org/test.whl")
-    assert not (tmp_path / "downloads/test.whl").exists()
+    install = setup["dependencies"]
+    monkeypatch.setitem(install.__globals__, "PAYLOAD", tmp_path)
+    checksum = hashlib.sha256(b"wanted").hexdigest()
+    lock = tmp_path / "windows.lock"
+    lock.write_text(checksum + " https://files.pythonhosted.org/test.whl")
+    (tmp_path / "test.whl").write_bytes(b"unexpected contents")
+    with pytest.raises(ValueError, match="corrupt"):
+        install(lock, tmp_path)
+    assert not (tmp_path / "installed" / checksum).exists()
 
 
 def test_local_versions_share_and_repair_snapshots(tmp_path):
@@ -316,20 +316,29 @@ def test_visual_cpp_check_requires_all_x64_dlls(tmp_path):
     compiler = Path(os.environ["SystemRoot"]) / "Microsoft.NET/Framework64/v4.0.30319/csc.exe"
     if not compiler.is_file():
         pytest.skip("The Windows launcher compiler is unavailable")
+    # Local version resources only. Never load the test binaries or invoke setup.
+    for name, version in (("old", "14.52.37024.0"), ("current", "14.52.37025.0"), ("new", "14.53.0.0")):
+        version_file = tmp_path / "Version.cs"
+        version_file.write_text(f'[assembly: System.Reflection.AssemblyFileVersion("{version}")]')
+        subprocess.run([str(compiler), "/nologo", "/target:library", "/platform:x64",
+                        "/out:" + name + ".bin", str(version_file)], cwd=tmp_path, check=True)
     probe = tmp_path / "Probe.cs"
     probe.write_text("""
 using System.IO;
 class Probe {
     static int Main() {
-        string[] names = { "msvcp140.dll", "msvcp140_1.dll", "vcruntime140.dll",
-                           "vcruntime140_1.dll", "vcruntime140_threads.dll" };
+        string[] names = { "msvcp140.dll", "msvcp140_1.dll", "msvcp140_2.dll",
+                           "vcruntime140.dll", "vcruntime140_1.dll", "vcruntime140_threads.dll" };
         if (Launcher.HasVisualCpp(".")) return 1;
-        foreach (var name in names) File.WriteAllText(name, "");
+        foreach (var name in names) File.Copy("current.bin", name);
         if (!Launcher.HasVisualCpp(".")) return 2;
         foreach (var name in names) {
             File.Delete(name);
             if (Launcher.HasVisualCpp(".")) return 3;
-            File.WriteAllText(name, "");
+            File.Copy("old.bin", name);
+            if (Launcher.HasVisualCpp(".")) return 4;
+            File.Copy("new.bin", name, true);
+            if (!Launcher.HasVisualCpp(".")) return 5;
         }
         return 0;
     }
@@ -341,3 +350,15 @@ class Probe {
         *(str(package.ROOT / source) for source in package_windows.SETUP_SOURCES),
     ], cwd=tmp_path, check=True)
     subprocess.run([str(tmp_path / "Probe.exe")], cwd=tmp_path, check=True)
+
+
+@pytest.mark.parametrize("path", [
+    "src/bundled_mapper.npz", "src/my_mapper.npz", "startup-mapper.npz", "src/mapper_training.npz",
+    "qa/summary.md", "recordings/take.txt", "aligned.csv", "comparison.json", "session.npy",
+    "video.mp4", "training.zip", "models/teacher.pt",
+])
+def test_public_repo_rejects_private_and_unreviewed_assets(path):
+    names = {p for p in package.PUBLIC_FILES if p.endswith((".npz", ".onnx"))}
+    package_windows.check_source_inventory(names)
+    with pytest.raises(ValueError):
+        package_windows.check_source_inventory(names | {path})

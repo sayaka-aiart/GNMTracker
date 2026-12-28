@@ -4,17 +4,17 @@
 
 > **GNM Trackerは開発中のベータ版です。** 今後の更新で機能や操作方法が変わる場合があります。
 
-## Windows版をダウンロード（0.54.2 Beta）
+## Windows版をダウンロード（0.54.3 Beta）
 
-**[⬇ インストーラー版（推奨）](https://github.com/sayaka-aiart/GNMTracker/releases/download/v0.54.2/GNMTracker-0.54.2-Setup-x64.exe)**　**[⬇ ZIP版](https://github.com/sayaka-aiart/GNMTracker/releases/download/v0.54.2/GNMTracker-0.54.2-Windows-x64.zip)**
+**[⬇ インストーラー版（推奨）](https://github.com/sayaka-aiart/GNMTracker/releases/download/v0.54.3/GNMTracker-0.54.3-Setup-x64.exe)**　**[⬇ ZIP版](https://github.com/sayaka-aiart/GNMTracker/releases/download/v0.54.3/GNMTracker-0.54.3-Windows-x64.zip)**
 
-Windows 11 x64・DirectX 12対応GPU向けです。初回セットアップにはインターネット接続が必要です。 [リリースノートとSHA-256](https://github.com/sayaka-aiart/GNMTracker/releases/tag/v0.54.2)
+Windows 11 x64・DirectX 12対応GPU向けです。初回の通信はVisual C++ x64の導入が必要な場合のみです。 [リリースノートとSHA-256](https://github.com/sayaka-aiart/GNMTracker/releases/tag/v0.54.3)
 
 ---
 
 Webカメラや動画に映る1人の顔を追跡し、表情・視線・頭の向きをVTube StudioやVRMアプリに送るWindowsアプリです。Google GNMで顔の729点と3D形状をPC内で推定します。iPhoneや深度カメラなしで使えます。
 
-## 0.54.2 Beta の使い方
+## 0.54.3 Beta の使い方
 
 インストーラー版・ZIP版ともに **Hybrid専用** です。GPUはDirectML FP16で顔の729点を検出し、CPUは383個の表情係数、頭部姿勢、視線、頬の動きを推定します。モデルの選択や、初回のGPU用エンジン作成は不要です。
 
@@ -28,25 +28,27 @@ Webカメラや動画に映る1人の顔を追跡し、表情・視線・頭の�
 
 ## Windows版のインストール
 
-Windows 11 x64、DirectX 12対応GPU、初回のインターネット接続が必要です。システムドライブに2 GB以上の空きを推奨します。GeForce RTX 4070とAMD Radeon内蔵GPUで動作を確認しました。AMD・Intelの単体GPUでの互換性や速度は未検証です。
+Windows 11 x64、DirectX 12対応GPUが必要です。システムドライブに2 GB以上の空きを推奨します。GeForce RTX 4070とAMD Radeon内蔵GPUで動作を確認しました。AMD・Intelの単体GPUでの互換性や速度は未検証です。
 
-GitHubの **Releases → v0.54.2 → Assets** から、次のどちらか1つをダウンロードしてください。初めての方にはインストーラー版をおすすめします。`Source code (zip)` は開発用のソース一式です。
+GitHubの **Releases → v0.54.3 → Assets** から、次のどちらか1つをダウンロードしてください。初めての方にはインストーラー版をおすすめします。`Source code (zip)` は開発用のソース一式です。
 
 | 配布ファイル | 導入方法 |
 | --- | --- |
-| `GNMTracker-0.54.2-Setup-x64.exe` | 言語を選び、DirectXの確認結果と利用条件を確認して専用フォルダーにインストールします。スタートメニューから起動できます。 |
-| `GNMTracker-0.54.2-Windows-x64.zip` | 書き込み可能な新しいフォルダーにすべて展開します。`GNMTracker.exe` を開き、言語を選んで「利用条件を読む」で内容を確認し、「セットアップ開始」を押します。 |
+| `GNMTracker-0.54.3-Setup-x64.exe` | 言語を選び、DirectXの確認結果と利用条件を確認して専用フォルダーにインストールします。スタートメニューから起動できます。 |
+| `GNMTracker-0.54.3-Windows-x64.zip` | 書き込み可能な新しいフォルダーにすべて展開します。`GNMTracker.exe` を開き、言語を選んで「利用条件を読む」で内容を確認し、「同意して開始」を押します。 |
 
 配布ファイルはコード署名していません。ダウンロード先でPowerShellを開き、選んだファイルの行を実行してください。表示されたハッシュが、対応する `.sha256` ファイルの先頭64桁と一致することを確認できます。
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\GNMTracker-0.54.2-Setup-x64.exe
-Get-FileHash -Algorithm SHA256 .\GNMTracker-0.54.2-Windows-x64.zip
+Get-FileHash -Algorithm SHA256 .\GNMTracker-0.54.3-Setup-x64.exe
+Get-FileHash -Algorithm SHA256 .\GNMTracker-0.54.3-Windows-x64.zip
 ```
 
-初回に同梱のONNXと配布元から取得したモデル・ライブラリのSHA-256を照合し、合成動画で追跡をテストします。Visual C++ x64が不足している場合はMicrosoftから取得し、管理者の承認を求めます。
+初回に同梱の実行環境とモデルのSHA-256を照合し、合成デモで追跡をテストします。Visual C++ x64（14.52.37025以上）が不足している場合だけ、Microsoftから約19 MB取得します。管理者の承認を求められる場合があります。
 
-**[0.53以前からの更新](docs/releases/v0.54.2.md)** では保存先のIDが変わり、実行環境とモデルを再取得します。旧データは `%LOCALAPPDATA%\GNMTracker\shared` に残ります（構成によって約2 GB）。[保存場所と利用条件](RUNTIME.md)
+**[以前の版からの更新](docs/releases/v0.54.3.md)** では共有フォルダーのIDが変わるため、同梱ファイルを新しく展開します。既存の設定や個人用Mapperを維持します。今回の同梱版を使うには、必要に応じて「Mapper」→「同梱Mapperを適用」を選択してください。[保存場所と利用条件](RUNTIME.md)
+
+配布するMapperはHybrid用の推論モデル1個です。個人用Mapper、iPhone比較の記録、学習用データは配布しません。Google GNMが公開している合成デモ4本は従来どおり同梱します。第三者ライブラリの対応ソースは同じリリースの `GNMTracker-0.54.3-ThirdParty-Sources.zip` で提供します。
 
 ## まずデモで試す
 
@@ -65,6 +67,8 @@ Get-FileHash -Algorithm SHA256 .\GNMTracker-0.54.2-Windows-x64.zip
 | VBridger ＋ VTS · 併用 | VBridgerをVTSに接続し、VTSで「GNM Tracker Corners」を許可します。眉・口角・頬・顎などを追加で送れます。 |
 | iFacialMocap · UDP | 「送信先を編集」でIPv4アドレス、ポート、形式（v1 / v2）を受信側に合わせます。最大2か所に送れます。 |
 | VMC · VRM アプリ | 受信側でVMC Protocolを有効にし、ポートと表情名を合わせます。初期値はUDP `127.0.0.1:39539` です。 |
+
+Hybridでは、口を大きく開けたりマイクや飲み物で口元が隠れたりしたときに、あごの動きと舌先の位置から舌出しの誤反応を抑えます。メーターと全送信先で共通の判定を使い、VPOYOの舌の4方向にも反映します。iPhone比較には検証用に補正前の値を保存します。
 
 ### VTube Studioで左右や目元を合わせる
 
@@ -90,6 +94,8 @@ Get-FileHash -Algorithm SHA256 .\GNMTracker-0.54.2-Windows-x64.zip
 
 VPOYOの2つの設定では、左右の口角の値を保ち、笑顔の強さに応じて上下の唇の同時持ち上げ（`mouthShrugUpper` と `mouthShrugLower`）を最大72%抑えます。口を開く、すぼめる、頬をふくらませる、舌を出すなどの動きが強いときは補正が外れます。補正はVPOYOへの送信時だけにかかります。
 
+Hybridで **表情ごとの調整 → 目・眉・頬・口元を補正** をオンにすると、VPOYOの両方の設定で、舌を上げたまま左右に動かすときに映像に見える舌先の位置を使います。舌先を読み取れない間は通常の左右入力に戻ります。舌を出す判定や高さ、ほかの送信先には影響しません。
+
 「両目共通の視線 ＋ OpenXR 舌4方向」は、ミラー設定に合わせた後、舌の左右だけを送信時に反転します。割り当ては上の表のままです。以前の逆向きを手動で直していた場合は、左右の割り当てを表に戻してください。
 
 **ほかのVRMアプリ** ではパーフェクトシンク、ARKit名、VRM標準の表情を選べます。頭は回転のみで、位置は0です。首が縮む場合は受信側で骨の位置の適用をオフにします。[VMCと旧版の割り当て](使い方.txt)
@@ -108,8 +114,8 @@ Hybridの **表情ごとの調整 → 目・眉・頬・口元を補正** で、
 | 方式 | 使い方 |
 | --- | --- |
 | 標準 | 正面登録後に目・眉・頬・口元の補正が使えます。 |
-| 同梱Mapper | 新規導入時の初期設定です。「同梱Mapperを適用」で、1人の7本の記録から学習した39項目を試せます。視線など13項目は標準のままです。収録データは含みません。 |
-| 個人用Mapper | 自分のWebカメラとiPhoneの同時記録から、GNM Headの383係数を52項目に変換するMapperを作れます。 |
+| 同梱Mapper | 新規導入時の初期設定です。「同梱Mapperを適用」で、1人のiPhone記録とほかの顔の動画から学習した39項目を試せます。ほかの13項目は標準追跡がベースです。Hybridの補正がオンのときは、頬の膨らみ、左右の口角の上げ下げ、口の左右移動の計7項目をさらに補正します。唇を閉じて頬を膨らませたままにすると、口の形と頬の張りを使って反応の落ち込みを抑えます。視線には標準追跡を使います。収録データは含みません。 |
+| 個人用Mapper | 自分のWebカメラとiPhoneの同時記録から、GNM Headの383係数を52項目に変換するMapperを作れます。頬の膨らみ・口角・口の左右移動に同梱Mapperと同じ補正を使います（オフにできます）。 |
 
 同梱・個人用Mapperでは、まぶたの細かな揺れや噛む動きによる誤閉眼を抑えます。「滑らかさ」の初期値は38で、0にすると平滑化と噛む動きの補正を解除します。
 

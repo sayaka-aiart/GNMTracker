@@ -35,6 +35,24 @@ def test_model_is_verified_before_opening(tmp_path, monkeypatch):
         CurlModel()
 
 
+def test_apex_uses_the_existing_mouth_crop_and_rejects_detached_color():
+    pts = np.zeros((729, 2))
+    pts[tongue.LANDMARKS] = [[48, 92], [144, 92], [96, 83], [96, 112],
+                             [96, 112], [91, 114], [111, 114], [103, 113]]
+    image = np.full((192, 193, 3), 160, dtype=np.uint8)
+    model = CurlModel()
+    image[42:59, 101:130] = (110, 75, 212)
+    assert tongue.lift_measurements(image, pts, model)[1] is None
+    image[59:94, 101:130] = (110, 75, 212)
+    sample, (x, confidence) = tongue.lift_measurements(image, pts, model)
+    assert sample == tongue.lift_sample(image, pts, model)
+    assert x == pytest.approx(.20, abs=.03)
+    assert confidence == 1
+    _, other = tongue.lift_measurements(image[:, ::-1].copy(), pts, model)
+    assert other == pytest.approx((-x, confidence))
+    assert tongue.lift_measurements(image, pts + 190, model) == (None, None)
+
+
 def curl_frame(reach=.55):
     m = Motion.rest()
     m.xr = np.zeros(len(openxr.CHANNELS))
@@ -43,6 +61,58 @@ def curl_frame(reach=.55):
     m.blend[tongue.OUT] = reach
     m.tongue_sample = (0., 0., 0., .31, .99, .99, 0., .23, .27, -.02)
     return m
+
+
+@pytest.mark.parametrize("phone", [True, False])
+def test_apex_follows_axis_and_gain_without_rewriting_xr(phone):
+    p = Profile(expression_response=True, iphone_axes=phone)
+    raw = curl_frame()
+    raw.tongue_apex = (.25, .75)
+    p.xr_gains[tongue.LEFT] = .6
+    cal = Calibrator(p, hybrid=True)
+    m = cal.step(raw, 0.)[0]
+    assert m.tongue_apex == pytest.approx((-.15 if phone else .15, .75))
+    assert raw.tongue_apex == (.25, .75)
+    assert m.xr[tongue.LEFT] == m.xr[tongue.RIGHT] == 0
+    p.xr_gains[tongue.LEFT] = 0.
+    assert cal.step(raw, .03)[0].tongue_apex[0] == 0
+    assert Calibrator(p).step(raw, .06)[0].tongue_apex is None
+    p.expression_response = False
+    assert cal.step(raw, .09)[0].tongue_apex is None
+
+
+@pytest.mark.parametrize("event", ["absent", "invalid", "lost", "registration", "gap"])
+def test_apex_does_not_hold_a_stale_direction(event):
+    p = Profile(expression_response=True)
+    cal = Calibrator(p, hybrid=True)
+    raw = curl_frame()
+    raw.tongue_apex = (.24, 1.)
+    assert cal.step(raw, 0.)[0].tongue_apex == (.24, 1.)
+    if event == "registration":
+        cal.start()
+        assert cal.step(raw, .02)[0].tongue_apex is None
+        return
+    if event == "lost":
+        assert cal.step(None, .02)[0].tongue_apex is None
+    elif event != "gap":
+        raw.tongue_apex = None if event == "absent" else (np.nan, 1.)
+        assert cal.step(raw, .02)[0].tongue_apex is None
+    raw.tongue_apex = (-.03, 1.)
+    out = cal.step(raw, .11 if event == "gap" else .04)[0]
+    assert out.tongue_apex == Calibrator(p, hybrid=True).step(raw, 0.)[0].tongue_apex
+
+
+def test_apex_smooths_centre_noise_but_keeps_a_sweep_responsive():
+    cal = Calibrator(Profile(expression_response=True), hybrid=True)
+    raw = curl_frame()
+    def side(x, t):
+        raw.tongue_apex = (x, 1.)
+        return cal.step(raw, t)[0].tongue_apex[0]
+
+    assert abs(side(.05, 0.)) < .04
+    assert abs(side(-.05, .04)) < .018
+    assert side(.23, .08) > .18
+    assert side(-.08, .12) < -.04
 
 
 @pytest.mark.parametrize("hz", [24, 60, 120])

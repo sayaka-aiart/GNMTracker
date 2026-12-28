@@ -93,7 +93,7 @@ def latency_tip(samples, now):
 class Window(QMainWindow):
     def __init__(self, config_dir=CONFIG, *, default_language=None):
         super().__init__()
-        self.setWindowTitle("GNM Tracker 0.54.2  •  GNM Head")
+        self.setWindowTitle("GNM Tracker 0.54.3  •  GNM Head")
         self.setWindowIcon(QIcon(logo(96)))
         self.resize(1280, 800)
         self.setMinimumSize(945, 620)
@@ -255,7 +255,7 @@ class Window(QMainWindow):
         self.control_button.setToolTip("ローカルAPI と MCP の設定")
         self.language_button = button(Message("English", "日本語"), "", self.switch_language)
         self.language_button.setToolTip("表示言語を切り替え")
-        self.version_tag = label("    FACE TRACKING   /   0.54.2", "tag")
+        self.version_tag = label("    FACE TRACKING   /   0.54.3", "tag")
         self.compare_button.setIcon(icon("phone"))
         header = row(
             brand,

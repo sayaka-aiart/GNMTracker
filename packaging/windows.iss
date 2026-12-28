@@ -50,10 +50,10 @@ SelectLanguageTitle=Setup language / セットアップ言語
 SelectLanguageLabel=Choose a language.%n言語を選択してください。
 japanese.WelcomeLabel1=GNM Tracker {#Version} をセットアップ
 english.WelcomeLabel1=Set up GNM Tracker {#Version}
-japanese.WelcomeLabel2=Webカメラで表情・視線・頭の動きを追跡し、VTube Studio などに送るアプリです。%n%n初回は Hybrid（DirectML）を準備します。空き容量は 2 GB 以上を推奨します。
-english.WelcomeLabel2=Track facial expressions, gaze and head movement with a webcam for VTube Studio and other apps.%n%nSetup prepares Hybrid (DirectML). Allow 2 GB of free space.
-japanese.LicenseLabel3=利用条件と、外部ソフトウェアのダウンロードについてご確認ください。
-english.LicenseLabel3=Please review the terms and the software that setup will download.
+japanese.WelcomeLabel2=Webカメラで表情・視線・頭の動きを追跡し、VTube Studio などに送るアプリです。%n%nVisual C++ x64 が不足する場合のみ Microsoft から約19 MB 取得します。管理者の承認が必要な場合があります。空き容量は 2 GB 以上を推奨します。
+english.WelcomeLabel2=Track facial expressions, gaze and head movement with a webcam for VTube Studio and other apps.%n%nOnly missing or outdated Visual C++ x64 requires a download from Microsoft (about 19 MB). Administrator approval may be required. Allow 2 GB of free space.
+japanese.LicenseLabel3=利用条件と、同梱ソフトウェアについてご確認ください。
+english.LicenseLabel3=Please review the terms and the bundled software.
 japanese.FinishedLabel=GNM Tracker の準備ができました。「デモ 1」を選ぶとカメラを使わずに試せます。
 english.FinishedLabel=GNM Tracker is ready. Select Demo 1 to try it without using a camera.
 japanese.FinishedLabelNoIcons=GNM Tracker の準備ができました。インストール先の GNMTracker.exe から起動できます。
@@ -94,10 +94,10 @@ japanese.DedicatedDir=ほかのファイルがある場所にはインストー�
 english.DedicatedDir=This folder contains other files. Choose a new folder for GNM Tracker.
 japanese.VcInfo=必要な場合は Microsoft のインストーラーが開きます
 english.VcInfo=The Microsoft installer will open if needed.
-japanese.PythonStage=Python の取得と検証
-english.PythonStage=Downloading and verifying Python
-japanese.ModelStage=モデルの取得と検証
-english.ModelStage=Downloading and verifying models
+japanese.PythonStage=Python の展開と検証
+english.PythonStage=Extracting and verifying Python
+japanese.ModelStage=モデルの展開と検証
+english.ModelStage=Extracting and verifying models
 japanese.ReuseStage=共有データを再利用します
 english.ReuseStage=Reusing existing files
 japanese.ReuseInfo=モデルを確認しました
@@ -112,9 +112,7 @@ japanese.CheckVc=Microsoft Visual C++ x64 の確認
 english.CheckVc=Checking Microsoft Visual C++ x64
 japanese.RequiredLibs=実行に必要なライブラリを確認しています
 english.RequiredLibs=Checking required libraries
-japanese.RestartVc=Visual C++ の準備を完了するため、Windows を再起動してから GNM Tracker を開いてください。
-english.RestartVc=Restart Windows to finish installing Visual C++, then open GNM Tracker.
-japanese.LibraryStage=ライブラリの取得と検証
+japanese.LibraryStage=ライブラリの展開と検証
 english.LibraryStage=Checking and installing libraries
 japanese.TransferStage=ダウンロード中
 english.TransferStage=Downloading
@@ -122,10 +120,12 @@ japanese.LogPath=ログ
 english.LogPath=Log
 japanese.Elapsed=%1 分 %2 秒
 english.Elapsed=%1 min %2 sec
+japanese.RestartVc=Visual C++ の準備を完了するため、Windows を再起動してから GNM Tracker を開いてください。
+english.RestartVc=Restart Windows to finish installing Visual C++, then open GNM Tracker.
 japanese.FailedVc=Microsoft Visual C++ x64 を準備できませんでした。管理者の承認と通信環境を確認し、GNM Tracker を開いて再開してください。
 english.FailedVc=Could not set up Microsoft Visual C++ x64. Check your connection and open GNM Tracker again. Approve the administrator prompt when it appears.
-japanese.FailedSetup=アプリのファイルは配置済みです。接続、空き容量、GPU ドライバーを確認し、GNM Tracker を開いて準備を再開してください。
-english.FailedSetup=The app files are installed. Check your connection, free disk space and GPU driver, then open GNM Tracker to resume setup.
+japanese.FailedSetup=アプリのファイルは配置済みです。同梱ファイル、空き容量、GPU ドライバーを確認し、GNM Tracker を開いて準備を再開してください。
+english.FailedSetup=The app files are installed. Check the bundled files, free disk space and GPU driver, then open GNM Tracker to resume setup.
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:DesktopIcon}"; GroupDescription: "{cm:Shortcuts}"; Flags: unchecked
@@ -270,6 +270,13 @@ begin
   finally
     FindClose(Item);
   end;
+end;
+
+function InitializeSetup: Boolean;
+begin
+  Result := not WizardSilent or (ExpandConstant('{param:ACCEPTGNMTERMS|0}') = '1');
+  if not Result then
+    Log('Review the GNM Tracker and Microsoft component terms before passing /ACCEPTGNMTERMS=1');
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;

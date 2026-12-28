@@ -26,7 +26,7 @@ from .fit import HOLD_SECONDS, LandmarkFit
 from .head import head_path
 from .outputs import Motion, Retarget
 from .directml import DirectMLBackend
-from .tongue import Tongue, lift_sample
+from .tongue import Tongue, lift_measurements
 from .tongue_lift import CurlModel
 
 
@@ -75,6 +75,7 @@ class Mapper:
         self.names = json.loads((path / "metadata.json").read_text())["output_expression_names"]
         self.xr_ids = openxr.indices(self.names)
         self.tongue_id = self.names.index("tongue_out")
+        self.jaw_id = self.names.index("jaw_drop")
         self.eyes = EyeLookConverter(self.names)
         self.map = Retarget(self.names)
         # The Windows native loaders cannot reliably open non-ASCII paths.
@@ -271,7 +272,7 @@ class Tracker:
         # Keep the original 68 mapper values intact for the native XR monitor.
         extra = np.clip(xr[self.mapper.xr_ids], 0, 1)
         self.tongue.apply(blend, extra, pts, sigma, visible, stamp, bgr)
-        tongue_sample = lift_sample(bgr, pts, self.curl_model)
+        tongue_sample, apex = lift_measurements(bgr, pts, self.curl_model)
         self.lost = 0
         self.seen = stamp
         times = (np.diff([t0, t1, t2, t3, time.perf_counter()]) * 1000).tolist()
@@ -280,7 +281,7 @@ class Tracker:
                 blend, pose, puff, sample, position_sample=position,
                 xr=extra,
                 geometry_sample=geometry.measure(self.fit, pose, xr[self.mapper.tongue_id]),
-                native_xr=np.clip(xr, 0, 1), tongue_sample=tongue_sample,
+                native_xr=np.clip(xr, 0, 1), tongue_sample=tongue_sample, tongue_apex=apex,
             ),
             pts, xr, before, after, float(med), times, True, exp,
             landmark_sigma=sigma, landmark_visible=visible, landmark_ids=self.landmark_ids,

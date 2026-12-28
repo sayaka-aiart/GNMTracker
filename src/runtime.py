@@ -22,6 +22,7 @@ from .outputs import Motion
 from .pipeline import frame_worker
 from .resample import Output, Rate
 from .response import native_profile
+from .tongue import output_evidence
 
 
 def next_deadline(previous, started, interval):
@@ -77,9 +78,53 @@ class DirectShow:
         self.container.close()
 
 
+class VideoFile:
+    """Use the same shared decoder for local clips and DirectShow, without a cv2 FFmpeg plugin."""
+
+    def __init__(self, path):
+        import av
+
+        self.container = av.open(str(path), mode="r", options={"protocol_whitelist": "file"})
+        try:
+            self.stream = self.container.streams.video[0]
+            self.frames = self.container.decode(self.stream)
+            self.converter = av.video.reformatter.VideoReformatter()
+        except Exception:
+            self.release()
+            raise
+
+    def get(self, prop):
+        if prop == cv2.CAP_PROP_FPS:
+            return float(self.stream.average_rate or self.stream.guessed_rate or 30)
+        return 0
+
+    def set(self, prop, value):
+        if prop != cv2.CAP_PROP_POS_FRAMES or value != 0:
+            return False
+        self.container.seek(self.stream.start_time or 0, stream=self.stream)
+        self.frames = self.container.decode(self.stream)
+        return True
+
+    def read(self):
+        frame = next(self.frames, None)
+        if frame is None:
+            return False, None
+        image = self.converter.reformat(frame, format="bgr24").to_ndarray()
+        rotation = getattr(frame, "rotation", 0)
+        if rotation in (-270, -180, -90, 90, 180, 270):
+            image = np.ascontiguousarray(np.rot90(image, rotation // 90))
+        return True, image
+
+    def release(self):
+        self.container.close()
+
+
 def open_capture(src):
     if not src.camera:
-        cap = cv2.VideoCapture(str(src.path), cv2.CAP_FFMPEG)
+        try:
+            return VideoFile(src.path)
+        except (OSError, ValueError, IndexError) as exc:
+            raise RuntimeError("動画を開けません。ファイルと動画形式を確認してください。") from exc
     else:
         # Resolve the saved device identifier again on each start. Never fall back
         # to camera zero if the selected USB device was disconnected.
@@ -450,13 +495,14 @@ class Session(threading.Thread):
                     motion = self.mapper_override.apply(
                         standard, expression, filter_.profile, eyelids=eyelids, now=stamp,
                         measurement=found.motion, hybrid=found.hybrid,
+                        detection=found if valid else None, hold=hold,
                     )
-                    hold.keep(motion, self.mapper_override, filter_.profile, stamp)
                 now = time.perf_counter()
                 fps = rate.tick(now) if found else rate.value(now)
-                # Publish first. The comparison still reads the unresampled
-                # measurement at its original completion time, never a UDP tick.
-                sender.push(motion, stamp, found is not None)
+                # Keep the pre-gate measurement for synchronized training data.
+                # The preview and expression API use the same endpoint as all routes.
+                tongue = output_evidence(found, tracker.mapper) if filter_.hybrid else None
+                output_motion = sender.push(motion, stamp, found is not None, tongue=tongue)
                 if self.comparison is not None:
                     self.comparison.web(
                         now,
@@ -477,7 +523,7 @@ class Session(threading.Thread):
                 self.preview = Preview(
                     img,
                     found.points if found else None,
-                    motion,
+                    output_motion,
                     fps,
                     ms,
                     found.after if found else None,

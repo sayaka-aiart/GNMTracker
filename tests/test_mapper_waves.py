@@ -105,13 +105,13 @@ def test_sessions_come_from_folder_time_then_file_time(tmp_path):
         path.write_bytes(b"")
         return path
 
-    first = _saved_at(file("GNMTracker-20261225-203250-828403"))
-    second = _saved_at(file("GNMTracker-20261225-203409-451488"))
+    first = _saved_at(file("GNMTracker-20000101-120000-000001"))
+    second = _saved_at(file("GNMTracker-20000101-120119-000002"))
     assert second - first == 79
     renamed = file("renamed")
     os.utime(renamed, (first + 900, first + 900))
     assert _saved_at(renamed) - first == pytest.approx(900)
-    invalid = file("GNMTracker-20269999-203409-451488")
+    invalid = file("GNMTracker-20009999-120119-000003")
     os.utime(invalid, (first, first))
     assert _saved_at(invalid) == pytest.approx(first)
 

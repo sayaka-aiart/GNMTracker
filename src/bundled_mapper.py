@@ -3,9 +3,9 @@
 import hashlib
 from pathlib import Path
 
-FILE = "src/bundled_mapper.npz"
-PATH = Path(__file__).with_name("bundled_mapper.npz")
-SHA256 = "f176f65e0aa1e340245c67106810166e8b8eb8062133ba2d3b24562e78a0c0e2"
+FILE = "src/bundled_hybrid.npz"
+PATH = Path(__file__).with_name("bundled_hybrid.npz")
+SHA256 = "b97d78fdc8944a247fd6ebff487f49362194fea532c2f3551e73463424ae7435"
 
 
 HYBRID_FILE = "src/hybrid_v4.npz"
@@ -21,6 +21,16 @@ EDGE_SHA256 = "452d1c9dfd65ab9df6f4da28cd720be815578648e1d6a02b74b89388b335227e"
 LIFT_FILE = "src/tongue-lift.onnx"
 LIFT_PATH = Path(__file__).with_name("tongue-lift.onnx")
 LIFT_SHA256 = "b110e4096067ddf9ffc093773ed14701f42b4e2745fe35fbecc4c4498b9f5a94"
+
+
+DELTA_FILE = "src/face_delta.npz"
+DELTA_PATH = Path(__file__).with_name("face_delta.npz")
+DELTA_SHA256 = "45ee1a3f0b0fad2205cd8f54ccc7a0d6adebb054fc968621658ba7f734156fe5"
+
+
+def verify_delta(data):
+    if hashlib.sha256(data).hexdigest() != DELTA_SHA256:
+        raise ValueError("Face delta model checksum mismatch")
 
 
 def verify_lift(data):

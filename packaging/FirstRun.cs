@@ -76,14 +76,14 @@ internal sealed class FirstRun : Form
     {
         heading.Text = Launcher.Local("GNM Tracker のセットアップ", "Set up GNM Tracker");
         description.Text = Launcher.Local(
-            "初回は Hybrid（DirectML）を準備します。空き容量は 2 GB 以上を推奨します。\n\n" +
-            "Google GNM、OpenCV YuNet、Python、ONNX Runtime DirectML、Qt for Python（LGPLv3）などを各配布元から取得します。Visual C++ x64 が不足している場合は Microsoft から取得し、管理者の承認を求めます。\n\n" +
-            "対応するモデルとライブラリは同じ Windows ユーザーで共有します。動作確認には合成動画を使用し、カメラは起動しません。開始前に利用条件をご確認ください。",
-            "Setup prepares Hybrid (DirectML). Allow 2 GB of free space.\n\n" +
-            "Setup gets Google GNM, OpenCV YuNet, Python, ONNX Runtime DirectML, Qt for Python (LGPLv3) and other components from their publishers. If Visual C++ x64 is missing, Windows will ask for administrator approval to install it from Microsoft.\n\n" +
-            "Compatible versions share models and libraries for this Windows account. Tests use synthetic video and leave your camera off. Please review the terms before starting.");
+            "Hybrid（DirectML）を準備します。空き容量は 2 GB 以上を推奨します。\n\n" +
+            "同梱のPython、Qt for Python（LGPLv3）、推論ライブラリとモデルを検証して展開します。Visual C++ x64 が不足する場合のみ Microsoft から約19 MB 取得します。管理者の承認が必要になる場合があります。\n\n" +
+            "動作確認には合成動画を使用し、カメラは起動しません。利用条件（Microsoft製品の条件を含む）をご確認ください。",
+            "Set up Hybrid (DirectML). Allow 2 GB of free space.\n\n" +
+            "Setup verifies and extracts the included Python, Qt for Python (LGPLv3), inference libraries and models. Missing Visual C++ x64? Setup downloads about 19 MB from Microsoft and may request administrator approval.\n\n" +
+            "Tests use synthetic video and leave your camera off. Review the terms, including the Microsoft terms, before starting.");
         terms.Text = Launcher.Local("利用条件を読む", "View terms");
-        start.Text = Launcher.Local("セットアップ開始", "Start setup");
+        start.Text = Launcher.Local("同意して開始", "Agree and start");
         cancel.Text = Launcher.Local("キャンセル", "Cancel");
     }
 
@@ -155,8 +155,8 @@ internal sealed class FirstRun : Form
             case 8: return Launcher.Local("Windows を再起動してから GNM Tracker をもう一度開いてください。",
                 "Restart Windows to finish installing Visual C++, then open GNM Tracker again.");
             default: return Launcher.Local(
-                "接続、空き容量、GPU ドライバーを確認し、もう一度開いて再開してください。\nログ  ",
-                "Check your connection, free disk space and GPU driver. Open GNM Tracker again to resume.\nLogs  ") +
+                "同梱ファイル、空き容量、GPU ドライバーを確認し、もう一度開いて再開してください。\nログ  ",
+                "Check the bundled files, free disk space and GPU driver. Open GNM Tracker again to resume.\nLogs  ") +
                 @"runtime\installer.log, runtime\setup.log";
         }
     }
@@ -169,8 +169,8 @@ internal sealed class FirstRun : Form
         heading.Text = Launcher.Local("準備しています", "Setting up GNM Tracker");
         description.Height = status.Top - description.Top;
         description.Text = Launcher.Local(
-            "作成と確認が終わるまで、パソコンをスリープさせずにお待ちください。Microsoft の確認画面が表示されたら内容をご確認ください。\n\n完了後にアプリが開きます。",
-            "Keep your PC awake until setup finishes. If Windows asks for permission to install Microsoft Visual C++, review the prompt to continue.\n\nGNM Tracker will open when setup is complete.");
+            "作成と確認が終わるまで、パソコンをスリープさせずにお待ちください。\n\n完了後にアプリが開きます。",
+            "Keep your PC awake until setup finishes.\n\nGNM Tracker will open when setup is complete.");
         progress.Visible = status.Visible = true;
         status.Text = Launcher.Local("DirectX を確認しています", "Checking DirectX");
         var worker = new BackgroundWorker();

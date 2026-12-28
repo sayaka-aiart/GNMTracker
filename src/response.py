@@ -105,6 +105,7 @@ def reflect(m):
         chewing=None if m.chewing is None else m.chewing[[1, 0, 2]],
         xr=None if m.xr is None else m.xr[XR],
         geometry=geo,
+        tongue_apex=None if m.tongue_apex is None else (-m.tongue_apex[0], m.tongue_apex[1]),
     )
 
 

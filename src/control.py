@@ -166,7 +166,7 @@ class Control(QObject):
         w = self.window
         f = self.frame()
         mapper = w.mapper_override
-        hybrid = bool(mapper and mapper.teacher)
+        hybrid = bool(mapper and mapper.delta)
         return {
             "tracking": ("error" if w.error else "stopped")
             if not w.worker
@@ -185,7 +185,7 @@ class Control(QObject):
             "mapper": "standard" if mapper is None else "bundled" if mapper.bundled else "personal",
             "trial": bool(mapper and mapper.trial),
             "hybrid_correction": hybrid,
-            "lip_contact_enabled": hybrid and w.profile.geometry_neutral is not None,
+            "lip_contact_enabled": hybrid and mapper.teacher and w.profile.geometry_neutral is not None,
             "smooth": w.profile.smooth,
             "strength": w.profile.strength,
             "calibration": {
@@ -301,19 +301,21 @@ class Control(QObject):
             w.changed()
         elif key == "set_mapper":
             from .direct_mapper import MapperOverride
-            from .mapper_ui import MODEL_FILE_ERRORS, startup_mapper
+            from .mapper_ui import MODEL_FILE_ERRORS, PERSONAL_DELTA, startup_mapper
 
             mode = args["mode"]
-            require(mode == "bundled" or "hybrid_correction" not in args,
-                    "Hybrid correction requires the bundled mapper")
+            require(mode != "standard" or "hybrid_correction" not in args,
+                    "Hybrid correction requires the bundled or personal mapper")
+            option = "hybrid_teacher" if mode == "bundled" else PERSONAL_DELTA
+            correction = args.get("hybrid_correction", w.cfg.get(option, True) is True)
             try:
                 if mode == "personal" and w.personal_mapper is not None:
-                    selection = MapperOverride(w.personal_mapper)
+                    selection = MapperOverride(w.personal_mapper, teacher=correction)
                 else:
                     selection = startup_mapper(
                         w.prefs.parent, {
                             "use_saved_mapper": mode != "standard", "mapper_source": mode,
-                            "hybrid_teacher": args.get("hybrid_correction", w.cfg.get("hybrid_teacher", True)),
+                            option: correction,
                         }
                     )
             except MODEL_FILE_ERRORS:

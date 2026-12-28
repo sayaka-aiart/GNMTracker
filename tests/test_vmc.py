@@ -13,6 +13,7 @@ from scipy.spatial.transform import Rotation
 from src import geometry, openxr, response, vmc
 from src.outputs import INDEX, NAMES, Motion, Route
 from src.resample import Output, between
+from src.tongue import TongueInput
 from src.vmc import Settings, Stream
 
 osc_bundle = pytest.importorskip("pythonosc.osc_bundle")
@@ -282,6 +283,57 @@ def test_vpoyo_uses_calibrated_tongue_without_optional_xr_packets(direction, car
     assert plain["mouthDimpleLeft"] == pytest.approx(.35) and plain["mouthRollLower"] == .25
 
 
+@pytest.mark.parametrize("preset,left,right,up", [
+    ("vpoyo", "mouthDimpleLeft", "mouthDimpleRight", "mouthRollUpper"),
+    ("vpoyo_shared", "eyeLookInLeft", "eyeLookOutLeft", "eyeLookUpLeft"),
+])
+def test_raised_tip_only_steers_the_two_vpoyo_carriers(preset, left, right, up):
+    stream = Stream(Settings(names=preset), openxr=True)
+    raw = tongue(up=.62, right=.04)
+    before = face(stream.packets(raw))
+    udp = raw.packet()
+    other = Stream(Settings(names="arkit"), openxr=True)
+    plain = face(other.packets(raw))
+    raw.tongue_apex = (.24, 1.)
+    after = face(stream.packets(raw))
+    assert after[left] == pytest.approx(.24 * 2.15) and after[right] == 0
+    assert after[up] == after["tongueOut"] == 1
+    assert {k for k, v in after.items() if before[k] != v} == {left, right}
+    assert face(other.packets(raw)) == plain and raw.packet() == udp
+    stream.mirror = True
+    flip = face(stream.packets(raw))
+    assert flip[right] == after[left] and flip[left] == 0
+    assert face(stream.packets(response.reflect(raw))) == after
+    raw.tongue_apex = (.55, 1.)
+    limited = face(stream.packets(raw))
+    assert np.hypot(limited[right], limited[up]) == pytest.approx(1.2)
+    assert limited[up] == after[up]
+    assert face(stream.packets(raw, False))[right] == 0
+
+
+@pytest.mark.parametrize("out,up,down", [(0., .6, 0.), (.08, .6, 0.), (.9, .21, 0.), (.9, 0., .6)])
+def test_tip_cannot_start_a_tongue_or_change_a_low_or_downward_sweep(out, up, down):
+    m = tongue(out, left=.2, up=up, down=down)
+    s = Stream(Settings(names="vpoyo_shared"))
+    before = face(s.packets(m))
+    m.tongue_apex = (-.3, 1.)
+    assert face(s.packets(m)) == before
+
+
+def test_raised_tip_resampling_uses_confidence_and_crosses_zero():
+    a, b = tongue(up=.6), tongue(up=.6)
+    a.tongue_apex = (.24, 1.)
+    b.tongue_apex = (-.24, .5)
+    mid = between(a, b, .5)
+    assert mid.tongue_apex == pytest.approx((.08, .75))
+    b.tongue_apex = (-.24, 1.)
+    v = face(Stream(Settings(names="vpoyo_shared")).packets(between(a, b, .5)))
+    assert v["eyeLookInLeft"] == v["eyeLookOutLeft"] == 0 and v["eyeLookUpLeft"] == 1
+    b.tongue_apex = None
+    assert between(a, b, .5).tongue_apex == pytest.approx((.24, .5))
+    assert between(a, b, 1.).tongue_apex is None
+
+
 def test_vpoyo_signed_sweeps_diagonals_and_retraction():
     stream = Stream(Settings(names="vpoyo", eyes="off"), openxr=True)
     a, b = tongue(left=.5, up=.6), tongue(right=.5, up=.6)
@@ -463,6 +515,30 @@ def receive(sock):
         packets.append(sock.recv(4096))
         if decode(packets[-1:])[-1] == (APPLY,):
             return packets
+
+
+@pytest.mark.parametrize("names", ["perfect", "arkit", "vpoyo", "vpoyo_shared", "standard"])
+def test_common_tongue_filter_precedes_vmc_mapping(names):
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock, closing(Output()) as out:
+        sock.bind(("127.0.0.1", 0))
+        sock.settimeout(1)
+        host, port = sock.getsockname()
+        out.set_routes([Stream(Settings(host=host, port=port, names=names))])
+        motion = tongue(out=.93, up=.7)
+        for i, expected in enumerate((0., 0., 0., .93, 0.)):
+            evidence = TongueInput(.65, jaw=.95, tip=(0., .05) if i in (2, 3) else None)
+            result = out.push(motion, i / 30, tongue=evidence)
+            assert result.blend[INDEX["tongueOut"]] == expected
+            weights = face(receive(sock))
+            if names == "standard":
+                assert not any("tongue" in name.lower() for name in weights)
+            elif names.startswith("vpoyo"):
+                up = "eyeLookUpLeft" if names == "vpoyo_shared" else "mouthRollUpper"
+                assert weights["tongueOut"] == weights[up] == float(bool(expected))
+            else:
+                key = "TongueOut" if names == "perfect" else "tongueOut"
+                assert weights[key] == pytest.approx(expected)
+            assert motion.blend[INDEX["tongueOut"]] == .93
 
 
 @pytest.mark.parametrize("interpolate", [False, True])

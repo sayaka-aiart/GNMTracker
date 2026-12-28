@@ -678,6 +678,9 @@ class CompareDialog(QDialog):
                 "hybrid_mp_teacher": bool(
                     getattr(self.main.mapper_override, "teacher", False)
                 ),
+                "hybrid_mouth_correction": bool(
+                    getattr(self.main.mapper_override, "delta", False)
+                ),
                 "hybrid_lip_contact": bool(
                     getattr(self.main.mapper_override, "teacher", False)
                 ) and self.main.profile.geometry_neutral is not None,

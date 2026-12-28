@@ -11,6 +11,7 @@ from zipfile import BadZipFile, ZipFile
 
 import numpy as np
 
+from . import bundled_mapper, face_delta, lip_contact
 from .calibration import GAZE, LIDS, release_factor
 from .chewing import ChewCycle, gate
 from .mapper_data import INPUTS, TRAIN_FILE
@@ -18,7 +19,6 @@ from .outputs import INDEX, NAMES
 from .regional import LID_SHAPE, SQUINT
 from .response import BLEND
 from .teacher_response import Recovery
-from . import lip_contact
 
 MODEL_SCHEMA = "gnm-head-v4/direct-arkit/1"
 INTERACTION_SCHEMA = "gnm-head-v4/direct-arkit/2"
@@ -274,7 +274,7 @@ class DirectMapper:
 
 
 class MapperEyelids:
-    """Causal filter in the regressor's own units, owned by one capture stream."""
+    """Eyelid and Hybrid correction state owned by one capture stream."""
 
     # Changes below the first threshold are usually fit noise. Larger
     # changes progressively bypass the filter, including on reopening.
@@ -296,6 +296,7 @@ class MapperEyelids:
         self._reset_smoothing()
         self.recovery = Recovery()
         self.contact = lip_contact.Contact()
+        self.cheek_hold = face_delta.CheekHold()
 
     def _reset_smoothing(self):
         self.stamp = None
@@ -307,8 +308,8 @@ class MapperEyelids:
             self.reset()
             return
         if not smooth:
-            # Lip motion and blink recovery need the preceding observation even
-            # if the user disables temporal smoothing of the Mapper output.
+            # Lip motion, cheek puff and blink recovery still need history
+            # when the user disables eyelid smoothing.
             self._reset_smoothing()
             return
         dt = now - self.stamp if self.stamp is not None else 0
@@ -368,10 +369,15 @@ class MapperHold:
     def clear(self):
         self.motion = self.mask = self.stamp = None
         self.gaze = False
+        self.delta = False
 
-    def keep(self, motion, override, profile, now):
+    def keep(self, motion, override, profile, now, *, delta=False):
         self.motion = motion
         self.mask = override.mask if profile.iphone_axes else override.native
+        self.delta = delta
+        if delta:
+            self.mask = self.mask.copy()
+            self.mask[face_delta.CHANNELS] = True
         self.gaze = override.trial
         self.stamp = now
 
@@ -394,7 +400,18 @@ class MapperHold:
                 for axis in (0, 1):
                     if self.mask[indices[2 * axis]]:
                         pose[eye + axis] = self.motion.pose[eye + axis] * factor
-        return replace(standard, blend=blend, cheeks=cheeks, pose=pose)
+        result = replace(standard, blend=blend, cheeks=cheeks, pose=pose)
+        return _sync_mouth(result) if self.delta else result
+
+
+def _sync_mouth(motion):
+    """Keep the VTS signed inputs in step with the corrected ARKit weights."""
+    _, sl, sr, fl, fr, left, right = motion.blend[face_delta.CHANNELS]
+    position = motion.mouth_position
+    if position is not None:
+        position = position.copy()
+        position[0] = left - right
+    return replace(motion, corners=np.array([sl - fl, sr - fr]), mouth_position=position)
 
 
 class MapperOverride:
@@ -404,7 +421,22 @@ class MapperOverride:
         self.model = model
         self.trial = trial
         self.bundled = bundled
-        self.teacher = bundled and not trial and teacher
+        # Cheeks, mouth corners and sideways travel are refined for either Mapper.
+        # Blink and lip contact recovery only offset habits of the bundled fit.
+        self.delta = not trial and teacher
+        self.teacher = bundled and self.delta
+        # The cheek/mouth correction needs the output of its original input layer.
+        # Reuse the bundled normalization and interactions. Only the linear terms
+        # for approved cheek/mouth inputs are stored in the correction archive.
+        if self.delta:
+            network = face_delta.load()
+            source = bundled_mapper.load()
+            indices = face_delta.ARKIT[source.approved[face_delta.ARKIT]]
+            weights = np.zeros_like(source.weights)
+            bias = np.zeros_like(source.bias)
+            weights[:, indices] = network["reference_weights"]
+            bias[indices] = network["reference_bias"]
+            self.delta_model = replace(source, weights=weights, bias=bias)
         self.mask = model.trained.copy() if trial else model.approved.copy()
         # Keep a measured eye axis if either opposing direction lacks labels.
         for a, b in GAZE.reshape(-1, 2):
@@ -414,8 +446,22 @@ class MapperOverride:
         if not self.mask.any():
             raise ValueError("採用できる項目がありません。標準のままか、試験出力を選べます。")
 
-    def apply(self, standard, expression, profile, *, eyelids=None, now=None, measurement=None, hybrid=False):
+    def apply(self, standard, expression, profile, *, eyelids=None, now=None, measurement=None,
+              hybrid=False, detection=None, hold=None):
         y = self.model.predict(expression)
+        # Use the original prediction here, before MP recovery and gain.
+        delta = None
+        cheek_hold = eyelids.cheek_hold if eyelids is not None else None
+        if hybrid and self.delta and detection is not None and y is not None:
+            base = self.delta_model.predict(expression)
+            own = (y, self.mask)
+            if base is not None:
+                delta = face_delta.predict(
+                    detection, standard, base, profile, cheek_hold=cheek_hold, now=now, fallback=own
+                )
+        if delta is None and cheek_hold is not None:
+            # Includes calibration, unreliable landmarks and disabled correction.
+            cheek_hold.reset()
         if eyelids is not None:
             # predict() returns a fresh array. Filter before mirroring, gains
             # and selection so muted and unselected channels never leak.
@@ -427,6 +473,8 @@ class MapperOverride:
                 neutral=profile.geometry_neutral,
             )
         if y is None:
+            if hold is not None:
+                hold.keep(standard, self, profile, now)
             return standard
         if hybrid and self.teacher and measurement is not None and eyelids is not None:
             # Advanced indexing copies the prediction. Preserve the filter's
@@ -446,8 +494,11 @@ class MapperOverride:
         gain = gains * (profile.strength / 110)
         blend = standard.blend.copy()
         blend[mask] = np.clip((y * gain)[mask], 0.0, 1.0)
+        if delta is not None:
+            channels = face_delta.CHANNELS if profile.iphone_axes else BLEND[face_delta.CHANNELS]
+            blend[channels] = np.clip(delta * gain[channels], 0.0, 1.0)
         cheeks = standard.cheeks
-        if mask[PUFF] and cheeks is not None:
+        if (mask[PUFF] or delta is not None) and cheeks is not None:
             peak = max(cheeks)
             cheeks = cheeks * (blend[PUFF] / peak) if peak > 1e-5 else np.full(2, blend[PUFF])
         pose, scale = standard.pose, standard.gaze_scale
@@ -468,4 +519,9 @@ class MapperOverride:
                         angles[side, 0] = -15 * blend[a] + 30 * blend[b]
                     else:
                         angles[side, 1] = (-1 if side == 0 else 1) * (30 * blend[a] - 35 * blend[b])
-        return replace(standard, blend=blend, cheeks=cheeks, pose=pose, gaze_scale=scale)
+        result = replace(standard, blend=blend, cheeks=cheeks, pose=pose, gaze_scale=scale)
+        if delta is not None:
+            result = _sync_mouth(result)
+        if hold is not None:
+            hold.keep(result, self, profile, now, delta=delta is not None)
+        return result

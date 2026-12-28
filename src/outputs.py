@@ -134,6 +134,7 @@ class Motion:
     geometry: np.ndarray | None = None  # calibrated geometry, local VTS only
     native_xr: np.ndarray | None = None  # read-only monitor, mapper order
     tongue_sample: tuple[float, ...] | None = None  # local mouth measurements, no pixels
+    tongue_apex: tuple[float, float] | None = None  # signed upper-tip offset in mouth widths, confidence
 
     @classmethod
     def rest(cls):

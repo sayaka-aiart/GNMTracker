@@ -80,15 +80,12 @@ def test_only_successful_self_test_publishes_hybrid(tmp_path, setup, monkeypatch
 
 
 def test_setup_downloads_only_the_five_hybrid_assets(tmp_path, setup, monkeypatch):
-    from tools import download, pack_head
-
-    files, calls = [], []
-    monkeypatch.setattr(download, "verified_model", lambda sha, url, path: files.append(path))
-    monkeypatch.setattr(pack_head, "pack_head", lambda src, dst, metas: calls.append(metas))
-    monkeypatch.setitem(setup, "dependencies", lambda *args: pytest.fail("unexpected dependencies"))
+    files = []
+    monkeypatch.setitem(setup, "copy_model", lambda name, sha, path: files.append(path))
     setup["prepare_models"](tmp_path)
     assert len(files) == len(set(files)) == 5
-    assert calls == [[tmp_path / "v4_0/landmarks/head/edge_xxs"]]
+    assert tmp_path / "head/tracking_head.npz" in files
+    assert tmp_path / "v4_0/landmarks/head/edge_xxs/metadata.json" in files
     assert [f for f in files if f.suffix == ".tflite"] == [tmp_path / "mapper/model.tflite"]
     assert not any("gmr" in str(f) or "large" in str(f) for f in files)
 

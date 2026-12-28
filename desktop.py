@@ -57,29 +57,38 @@ def check(ui):
         mapper.choose(mapper_ui.BUNDLED)
         assert mapper.use.isEnabled() and mapper.model.approved.any()
         report["bundled_mapper_channels"] = int(mapper.model.approved.sum())
-        trainer = importlib.import_module("src.mapper_train")
-        assert trainer.INPUTS == 383 and trainer.OUTPUTS == 52
         np = importlib.import_module("numpy")
-        x = np.zeros((360, 383), np.float32)
-        x[:, 0] = np.sin(np.arange(360) * .1)
-        y = np.zeros((360, 52), np.float32)
-        y[:, 0] = .5 + .4 * x[:, 0]
-        trial = trainer.Take("self-test", x, y, np.zeros_like(y), np.arange(360) * 16.67)
-        model = trainer.fit([trial], kind="synthetic")
-        weights = Path(td) / "self-test.npz"
-        model.save(weights)
-        probe = trainer.DirectMapper.load(weights)
-        assert probe.predict(x[0]).shape == (52,) and not probe.approved.any()
-        mapper.show_model(probe)
-        assert mapper.table.rowCount() == 52
-        report["expression_mapper"] = "383 to 52, synthetic fit/load passed, bundled Hybrid correction enabled"
+        bundled = importlib.import_module("src.bundled_mapper")
+        assert not (Path(td) / mapper_ui.STARTUP_FILE).exists()
+        assert mapper.table.rowCount() == 52 and mapper.model.report["inference_only"]
+        assert int(mapper.model.approved.sum()) == 39
+        probe = w.mapper_override.model.predict(np.zeros(383, np.float32))
+        assert probe.shape == (52,) and np.isfinite(probe).all()
+        report["expression_mapper"] = "bundled Hybrid, 383 to 52"
+        report["mapper_asset"] = bundled.FILE
+        report["mapper_sha256"] = bundled.SHA256
         mapper.close()
         report["window"] = w.windowTitle()
         report["cameras_found"] = sum(s.camera for s in w.sources)
-        report["av"] = importlib.import_module("av").__version__
+        av = importlib.import_module("av")
+        report["av"] = av.__version__
+        from src.runtime import VideoFile
+        report["dshow"] = "dshow" in av.formats_available
+        if not report["dshow"]:
+            raise RuntimeError("Missing DirectShow input")
+        for clip in ui.SAMPLES:
+            sample = VideoFile(clip)
+            try:
+                ok, first = sample.read()
+                assert ok and sample.set(tracker.cv2.CAP_PROP_POS_FRAMES, 0)
+                ok, again = sample.read()
+                assert ok and np.array_equal(first, again)
+            finally:
+                sample.release()
+        report["demo_rewinds"] = len(ui.SAMPLES)
         t = tracker.Tracker()
         try:
-            cap = tracker.cv2.VideoCapture(str(ui.SAMPLES[0]))
+            cap = VideoFile(ui.SAMPLES[0])
             ok, im = cap.read()
             cap.release()
             assert ok
@@ -114,6 +123,8 @@ def check(ui):
             time.sleep(0.01)
         assert w.last and w.last.points is not None, w.error
         assert w.last.motion.cheeks.shape == (2,)
+        assert w.mapper_override.bundled and w.mapper_override.delta
+        assert np.isfinite(w.last.motion.blend).all()
         report["direct"] = importlib.import_module("tools.check_direct").check(app, w, setup=True)
         w.start.click()
         end = time.monotonic() + 25

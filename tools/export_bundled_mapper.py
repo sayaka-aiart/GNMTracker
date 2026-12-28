@@ -32,8 +32,11 @@ def inference_only(model):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("model", type=Path)
+    parser.add_argument("output", type=Path, help="New local candidate outside the public source tree")
     args = parser.parse_args()
-    target = ROOT / "src/bundled_mapper.npz"
+    if args.output.exists() or args.output.resolve().is_relative_to(ROOT):
+        parser.error("Choose a new file outside the public source tree.")
+    target = args.output
     if args.model.resolve() == target.resolve():
         parser.error("Select a separate trained Mapper file.")
     model = inference_only(DirectMapper.load(args.model))

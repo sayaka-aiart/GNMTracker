@@ -11,13 +11,12 @@ using System.Windows.Forms;
 
 [assembly: AssemblyTitle("GNM Tracker")]
 [assembly: AssemblyProduct("GNM Tracker")]
-[assembly: AssemblyVersion("0.54.2.0")]
+[assembly: AssemblyVersion("0.54.3.0")]
 
 internal static class Launcher
 {
-    internal const string Title = "GNM Tracker 0.54.2";
-    const string PythonUrl = "https://www.python.org/ftp/python/3.12.10/python-3.12.10-embed-amd64.zip";
-    const string PythonHash = "4ACBED6DD1C744B0376E3B1CF57CE906F9DC9E95E68824584C8099A63025A3C3";
+    internal const string Title = "GNM Tracker 0.54.3";
+    const string PythonHash = "7D0BD6A6A2D839FF3413225D7E0408F256B1238929D063C25B55727812F2C1FD";
 
     const string LanguageFile = @"runtime\setup-language";
     internal static bool English = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName != "ja";
@@ -95,11 +94,19 @@ internal static class Launcher
         "c5d455ba-0384-409f-a5c4-c8faba4b0205/" + VcHash + "/VC_redist.x64.exe";
     const string VcLog = @"runtime\vc-runtime.log";
 
+    // Minimum runtime matching the MSVC toolset used for FFmpeg and PyAV.
+    static readonly Version MinimumVc = new Version(14, 52, 37025, 0);
     internal static bool HasVisualCpp(string system)
     {
-        foreach (var file in new[] { "msvcp140.dll", "msvcp140_1.dll", "vcruntime140.dll",
-                                      "vcruntime140_1.dll", "vcruntime140_threads.dll" })
-            if (!File.Exists(Path.Combine(system, file))) return false;
+        foreach (var file in new[] { "msvcp140.dll", "msvcp140_1.dll", "msvcp140_2.dll",
+                                     "vcruntime140.dll", "vcruntime140_1.dll", "vcruntime140_threads.dll" })
+        {
+            string full = Path.Combine(system, file);
+            if (!File.Exists(full)) return false;
+            var version = FileVersionInfo.GetVersionInfo(full);
+            if (new Version(version.FileMajorPart, version.FileMinorPart,
+                            version.FileBuildPart, version.FilePrivatePart) < MinimumVc) return false;
+        }
         return true;
     }
 
@@ -123,7 +130,7 @@ internal static class Launcher
     }
 
     // Only the pinned Microsoft installer may request elevation. Run it after
-    // the user accepts setup, before downloading runtime packages.
+    // the user accepts setup, before starting the bundled Python runtime.
     internal static bool PrepareVisualCpp()
     {
         string system = Environment.SystemDirectory;
@@ -139,7 +146,7 @@ internal static class Launcher
             Directory.CreateDirectory(temp);
             LogVc("Missing Visual C++ x64 dependencies. Downloading " + VcUrl);
             if (Run(Path.Combine(system, "curl.exe"),
-                    "-q --proto =https --proto-redir =https --retry 3 --connect-timeout 30 -fsSL " +
+                    "-q --proto =https --proto-redir =https --retry 2 --connect-timeout 15 --max-time 120 -fsS " +
                     VcUrl + " -o \"" + exe + "\"", false) != 0)
                 throw new IOException(Local("Microsoft からのダウンロードに失敗しました。",
                     "Could not download Visual C++ from Microsoft."));
@@ -149,6 +156,7 @@ internal static class Launcher
                 if (BitConverter.ToString(sha.ComputeHash(stream)).Replace("-", "") != VcHash)
                     throw new InvalidDataException(Local("Visual C++ の SHA-256 が一致しません。",
                     "The Visual C++ download failed its SHA-256 check."));
+                if (HasVisualCpp(system)) return true;
                 string action = RepairVisualCpp() ? "/repair" : "/install";
                 LogVc("Verified SHA-256 " + VcHash + "  " + action);
                 var info = new ProcessStartInfo(exe, action + " /passive /norestart");
@@ -186,31 +194,33 @@ internal static class Launcher
         }
     }
 
-    internal static void PreparePython(bool visible = true)
+    internal static void PreparePython()
     {
         string target = Path.GetDirectoryName(Python);
         if (File.Exists(Python) && File.Exists(Path.Combine(target, "python312._pth"))
             && File.Exists(Path.Combine(target, "pythonw.exe"))) return;
-        string zip = Path.Combine(Runtime, "python-3.12.10.zip");
-        var curl = Path.Combine(Environment.SystemDirectory, "curl.exe");
-        if (Run(curl, "-q --proto =https --proto-redir =https --retry 3 -fL " +
-                PythonUrl + " -o \"" + zip + "\"", visible) != 0)
-            throw new IOException(Local("Pythonを公式サイトから取得できませんでした。",
-                    "Could not download Python from python.org. Check your connection and try again."));
+        string zip = @"payload\python.zip";
         using (var sha = SHA256.Create())
         using (var stream = File.OpenRead(zip))
         {
             if (BitConverter.ToString(sha.ComputeHash(stream)).Replace("-", "") != PythonHash)
                 throw new InvalidDataException(Local("PythonのSHA-256が一致しません。",
-                    "The Python download failed its SHA-256 check."));
+                    "The bundled Python archive failed its SHA-256 check."));
         }
         string temp = Path.Combine(Runtime, "python-" + Guid.NewGuid().ToString("N"));
-        ZipFile.ExtractToDirectory(zip, temp);
-        File.WriteAllText(Path.Combine(temp, "python312._pth"),
-            "python312.zip\r\n.\r\n..\\packages\r\nimport site\r\n", Encoding.ASCII);
+        try
+        {
+            ZipFile.ExtractToDirectory(zip, temp);
+            File.WriteAllText(Path.Combine(temp, "python312._pth"),
+                "python312.zip\r\n.\r\n..\\packages\r\nimport site\r\n", Encoding.ASCII);
+        }
+        catch
+        {
+            if (Directory.Exists(temp)) Directory.Delete(temp, true);
+            throw;
+        }
         if (Directory.Exists(target)) Directory.Move(target, temp + "-old");
         Directory.Move(temp, target);
-        File.Delete(zip);
     }
 
     [STAThread]

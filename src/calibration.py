@@ -303,7 +303,9 @@ class Calibrator:
                 self.lift.reset()
                 self.puff.reset()
             else:
-                self.lift.apply(adjusted, motion.tongue_sample, self.profile, now)
+                self.lift.apply(
+                    adjusted, motion.tongue_sample, self.profile, now, apex=motion.tongue_apex,
+                )
                 self.puff.apply(adjusted, motion.cheek_sample, self.profile, now)
         return adjusted, progress, ref
 

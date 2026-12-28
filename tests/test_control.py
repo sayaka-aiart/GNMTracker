@@ -112,7 +112,7 @@ def test_bridge_controls_desktop(window):
     assert call("status")["hybrid_correction"] and not call("status")["lip_contact_enabled"]
     call("set_mapper", mode="bundled", hybrid_correction=False)
     assert not call("status")["hybrid_correction"]
-    assert request(w, "set_mapper", {"mode": "personal", "hybrid_correction": True})[0] == 409
+    assert request(w, "set_mapper", {"mode": "standard", "hybrid_correction": True})[0] == 409
     call("set_input", source=1, fps=30)
     assert w.source.currentIndex() == 1 and w.limit.currentIndex() == 1
     call("set_input", source=0)

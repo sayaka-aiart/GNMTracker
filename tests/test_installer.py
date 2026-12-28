@@ -12,11 +12,19 @@ from src import bundled_mapper
 from tools import build_installer, package_windows
 
 
-def archive(tmp_path, extra=(), mapper=None, hybrid=None, edge=None, lift=None):
+@pytest.fixture(autouse=True)
+def small_payload(monkeypatch):
+    # Full wheel and model pins are checked separately in test_offline.
+    monkeypatch.setattr(build_installer.offline, "manifest", lambda: {})
+
+
+def archive(tmp_path, extra=(), mapper=None, hybrid=None, edge=None, lift=None, delta=None):
     path = tmp_path / "source.zip"
     with ZipFile(path, "w") as z:
         for name in (*package_windows.FILES, *extra):
             data = name
+            if name == bundled_mapper.DELTA_FILE:
+                data = bundled_mapper.DELTA_PATH.read_bytes() if delta is None else delta
             if name == bundled_mapper.LIFT_FILE:
                 data = bundled_mapper.LIFT_PATH.read_bytes() if lift is None else lift
             if name == bundled_mapper.EDGE_FILE:
@@ -28,6 +36,11 @@ def archive(tmp_path, extra=(), mapper=None, hybrid=None, edge=None, lift=None):
             z.writestr(package_windows.NAME + "/" + name, data)
     path.with_suffix(".zip.sha256").write_text(build_installer.sha256(path))
     return path
+
+
+def test_corrupt_delta_model_is_rejected(tmp_path):
+    with pytest.raises(ValueError, match="Face delta model checksum"):
+        build_installer.extract(archive(tmp_path, delta=b"broken"), tmp_path / "corrupted")
 
 
 def test_corrupt_lift_model_is_rejected(tmp_path):
@@ -57,10 +70,10 @@ def test_localized_terms_include_original_notices(language, suffix):
         assert name in package_windows.FILES
         assert (root / name).read_text(encoding="utf8") in terms
     if language == "en":
-        assert "Start setup" in terms and "View terms" in terms
+        assert "Agree and start" in terms and "View terms" in terms
         assert not re.search("[ぁ-んァ-ヶ一-龠]", terms)
     else:
-        assert "セットアップ開始" in terms and "利用条件を読む" in terms
+        assert "同意して開始" in terms and "利用条件を読む" in terms
 
 
 def test_wizard_has_both_translations_for_every_message():
@@ -97,8 +110,8 @@ class CheckSetup {
             foreach (var english in new[] {true, false, true}) {
                 selector.SelectedIndex = english ? 1 : 0;
                 var labels = form.Controls.OfType<Button>().Select(c => c.Text).ToArray();
-                var expected = english ? new[] {"View terms", "Start setup", "Cancel"}
-                                       : new[] {"利用条件を読む", "セットアップ開始", "キャンセル"};
+                var expected = english ? new[] {"View terms", "Agree and start", "Cancel"}
+                                       : new[] {"利用条件を読む", "同意して開始", "キャンセル"};
                 if (!labels.SequenceEqual(expected) || Launcher.English != english)
                     throw new Exception("Untranslated setup action");
                 foreach (var stage in new[] {"VCRUNTIME", "PYTHON", "PKG [2/39] example.whl",
@@ -134,6 +147,8 @@ def test_installer_rejects_other_data_in_place_of_bundled_mapper(tmp_path):
     target = tmp_path / "target"
     with pytest.raises(ValueError, match="同梱Mapper"):
         build_installer.extract(archive(tmp_path, mapper=b"private data"), target)
+    with pytest.raises(ValueError, match="Unexpected"):
+        build_installer.extract(archive(tmp_path, extra=["src/bundled_mapper.npz"]), target)
     assert not target.exists()
 
 

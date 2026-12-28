@@ -10,5 +10,17 @@ src/edge-fp16.onnx is a modified form of Google GLR-Small v4.0 (ViT Edge XXS)
 the original LiteRT graph to ONNX, renamed I/O and applied mixed FP16
 precision. The original landmark order and 729-point outputs are retained.
 
+payload/head/tracking_head.npz is a modified subset of Google LLC's GNM Head v4.0,
+derived from head/gnm_head.npz by tools/pack_head.py for 729 landmark tracking.
+The synthetic sample clips are by Google LLC (GNM Team), Apache-2.0.
+
+This build uses FFmpeg 9.1 under LGPL-2.1-or-later. See RUNTIME.en.md for
+corresponding sources and replacement instructions. Qt 6.12.1, PySide6 and
+Shiboken6 are dynamically loaded under LGPL-3.0. Third-party components
+retain their own licenses. See licenses/Components.txt and THIRD_PARTY.en.md.
+
 src/tongue-lift.onnx is a CPU inference model by the GNM Tracker
 contributors, distributed under the Apache License 2.0.
+
+src/bundled_hybrid.npz and src/face_delta.npz contain inference parameters
+by the GNM Tracker contributors, distributed under the Apache License 2.0.

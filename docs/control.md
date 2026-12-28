@@ -58,12 +58,14 @@ Invoke-RestMethod "$base/set_tuning" -Method Post -Headers $headers -ContentType
 | `gnm_set_tuning` | POST `set_tuning` | 例 `{"smooth":38,"strength":110,"gains":{"jawOpen":120}}`。整数で順に 0～100、10～250、0～300。1項目から指定可能 |
 | `gnm_set_mapper` | POST `set_mapper` | `{"mode":"bundled","hybrid_correction":true}` 同梱（補正指定は任意）、`standard` 標準、`personal` 読み込み済みまたは保存済みの個人用の採用項目。起動時の選択は維持 |
 
-- `set_mapper` の `hybrid_correction` を指定できるのは `bundled` のときだけです。省略時は保存設定に従います。`status` の `hybrid_correction` はHybridでの補正有効状態、`lip_contact_enabled` はさらに正面登録が済んでいることを示します。いずれもその瞬間に口を閉じたかどうかの判定には使えません。
+- `set_mapper` の `hybrid_correction` を指定できるのは `bundled` と `personal` のときです。`personal` では頬・口角・口の左右の7項目だけを補正します。省略時はそれぞれの保存設定に従います。`status` の `hybrid_correction` はHybridでの補正有効状態、`lip_contact_enabled` は同梱Mapperの補正が有効で正面登録も済んでいることを示します。いずれもその瞬間に口を閉じたかどうかの判定には使えません。
+- Hybrid補正を有効にすると、頬の膨らみ、左右の口角の上げ下げ、口の左右移動も補正します。画面とAPI・MCPの `expressions.arkit` および各送信先で同じ補正値を使います。`native_openxr` は元の計測値です。
 - 追跡方式はHybrid固定です。`set_input` には映像入力と追跡上限（60 / 30 / 20 fps）を指定できます。カメラの一覧更新後はIDを再確認してください。
 - 出力は `vbridger`（表情強調）、`ifacial`、`vbridger_standard`、`vts`（直接）、`combined`（併用）、`vmc`。送信先や VTS の初回認証は画面で設定してください。
 - 開始・停止・基準登録は非同期です。`tracking` は `stopped`、`waiting`、`running`、`stopping`、`error`。送信開始は `can_send`、基準登録は `face` が true になってから行います。`sending` は送信スイッチの状態です。受信側での反映も確認してください。閉眼と両頬は正面登録後に実行し、`calibration.pending` と各登録フラグを確認します。
 - `latency_ms` は入力取得から解析完了までの時間です。`vram_mib` は Windows が報告するアプリの専用 GPU メモリ合計です。約1秒間キャッシュし、取得できない場合は null です。
 - `expressions` は画面の最新値です。`sequence` は入力フレーム番号、`pose` は顔の回転 XYZ（度）、位置 XYZ（m）、右目と左目の回転 XYZ（度）の順です。`arkit` は52、`native_openxr` は計測値68、`openxr` は調整後の差分22、`gnm` は独自83項目です。取得できないグループは null です。計測値と調整後の値には重複があります。連続配信用には既存の外部出力を使用してください。
+- Hybridでは送信停止中も、画面とAPI・MCPの `expressions.arkit.tongueOut` に送信先共通の舌出し補正が反映されます。`native_openxr.tongue_out` は元の計測値です。iPhone比較はこの補正をかける前の値を記録します。
 - POST は `application/json`、最大 16 KiB。HTTP 400 は引数不正、401 は認証失敗、403 は接続元不正、409 は操作できない状態や未知の項目、503 は停止中や画面の応答待ちです。設定ダイアログや比較記録を閉じてから変更します。タイムアウト時は再試行前に状態を確認してください。
 
 ## English quick start

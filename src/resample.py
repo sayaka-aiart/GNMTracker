@@ -11,6 +11,7 @@ import numpy as np
 from .calibration import GAZE, gaze_channels
 from .outputs import INDEX, Motion, Sender
 from .pipeline import frame_worker
+from .tongue import TongueOnset
 from .vts_direct import Direct
 
 PERIOD = 1 / 60
@@ -81,6 +82,15 @@ def between(a, b, t):
     xr = None
     if a.xr is not None or b.xr is not None:
         xr = (a.xr if a.xr is not None else 0) * (1 - t) + (b.xr if b.xr is not None else 0) * t
+    apex = None
+    if a.tongue_apex is not None or b.tongue_apex is not None:
+        # Fade confidence when a tip disappears, without pulling its position
+        # toward a fictitious observation at zero.
+        ax, ac = a.tongue_apex or (0., 0.)
+        bx, bc = b.tongue_apex or (0., 0.)
+        wa, wb = ac * (1 - t), bc * t
+        if wa + wb > 0:
+            apex = ((ax * wa + bx * wb) / (wa + wb), wa + wb)
     geo = None
     if a.geometry is not None or b.geometry is not None:
         left = a.geometry if a.geometry is not None else 0
@@ -88,7 +98,7 @@ def between(a, b, t):
         geo = left * (1 - t) + right * t
     return Motion(
         blend, pose, cheeks, corners=corners, mouth_position=position, chewing=chewing, xr=xr,
-        geometry=geo,
+        geometry=geo, tongue_apex=apex,
     )
 
 
@@ -259,6 +269,7 @@ class Output:
     def __init__(self):
         self.sender = Sender()
         self.direct = None
+        self.tongue = TongueOnset()
         self.lock = threading.Lock()
         self.wake = threading.Event()
         self.closed = False
@@ -296,6 +307,7 @@ class Output:
         return self.direct is not None or self.sender.independent
 
     def _reset(self):
+        self.tongue.reset()
         self.timeline.samples.clear()
         self.fitting = None
         self.deferred = None
@@ -334,22 +346,27 @@ class Output:
             if self.interpolate and self.deadline is not None:
                 self.fitting = stamp, started
 
-    def push(self, motion, stamp, tracked=True):
+    def push(self, motion, stamp, tracked=True, *, tongue=None) -> Motion:
+        """Publish one measurement and return its pre-interpolation preview."""
         with self.lock:
             self.fitting = None
             if self.error is not None:
                 raise self.error
+            # Confirm once per measured frame, including preview-only tracking.
+            # Routes, secondary destinations and interpolated ticks share it.
+            motion = self.tongue.apply(motion, stamp, tracked, tongue)
             if not self.direct and not self.sender.targets:
-                return
+                return motion
             if not self.interpolate:
                 self._send(motion, False, tracked)
-                return
+                return motion
             now = time.perf_counter()
             self.timeline.add(stamp, motion, tracked)
             self.playout.observe(stamp, now, tracked)
             if self.deadline is None:
                 self.deadline = stamp + self.playout.delay
                 self.wake.set()
+            return motion
 
     def stats(self):
         with self.lock:

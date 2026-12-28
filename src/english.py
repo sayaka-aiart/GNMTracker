@@ -12,8 +12,8 @@ ENGLISH = {
     "、": ", ",
     # Tracking and output
     "MP学習＋唇の接触補正": "MP and lip contact correction",
-    "正面登録後は唇3か所の間隔から閉じ残りも補正します。\n目は実測で閉じたときだけ閉眼値を補います。追跡中にMediaPipeは動作しません。": (
-        "After neutral calibration, checks three lip gaps for contact.\nStrengthens blinks only when the measured eyelids close. MediaPipe is not run during tracking."
+    "頬の膨らみ、左右の口角の上下、口の左右移動を補正します。\n唇を閉じて頬を膨らませている間の反応の落ち込みを抑えます。\n正面登録後は唇3か所の間隔から閉じ残りも補正します。\n目は実測で閉じたときだけ閉眼値を補います。追跡中にMediaPipeは動作しません。": (
+        "Corrects cheek puff, mouth corner movement and sideways mouth motion.\nKeeps the response steady when you hold a cheek puff with your lips closed.\nAfter neutral calibration, checks three lip gaps for contact.\nStrengthens blinks only when the measured eyelids close. MediaPipe is not run during tracking."
     ),
     "映像取得から表情の計算までの時間です。補間出力の待ち時間は含みません。": (
         "Time from frame capture to expression estimates. Excludes the wait for interpolated output."
@@ -605,6 +605,13 @@ ENGLISH = {
     # Mapper
     "独自Mapper  •  GNM Tracker": "Mapper  •  GNM Tracker",
     "標準": "Default",
+    "頬・口元の補正": "Cheek and mouth correction",
+    "採用判定にかかわらず、頬の膨らみ、左右の口角の上下、口の左右移動の7項目に補正後の値を使います。\nほかの項目は個人用Mapperのままです。オフにすると7項目も採用判定に従います。": (
+        "Cheek puff, both mouth corners and sideways mouth motion use corrected values, whether or not the mapper accepted those seven channels.\nAll other channels keep your personal mapper. Turn this off to follow the accepted channels for these seven too."
+    ),
+    "頬・口元の補正を読み込めません。配布版を再展開するか、補正をオフにしてください。": (
+        "Could not load the cheek and mouth correction. Extract the app again or turn the correction off."
+    ),
     "同梱Mapper": "Bundled mapper",
     "個人用Mapper": "Personal mapper",
     "学習済みファイルを開く": "Open trained mapper",
@@ -639,8 +646,8 @@ ENGLISH = {
     "追跡を停止すると学習できます。": "Stop tracking to train a mapper.",
     "1本から作成できます。「学習して保存」を押すと、このPCで学習が始まります。": "One recording is enough to start. Click Train and save to train locally.",
     "個人用Mapperを読み込めませんでした。{0}": "Could not load the personal mapper. {0}",
-    "顎の左右移動・口角下げ・頬の膨らみ・眉頭上げ・唇の巻き込みを改善しました。1人の記録で学習しています。": (
-        "Trained on one person to improve jaw movement, frowns, cheek puff, inner brow raise and lip rolls."
+    "Hybrid向けに、1人のiPhone記録と、ほかの顔の動画35本で学習しました。": (
+        "Trained for Hybrid on one person's iPhone recordings and 35 clips of other faces."
     ),
     "同梱Mapperを読み込めません。配布版を再展開するか、標準を選んでください。": "Cannot load the bundled mapper. Extract the app again or select Default.",
     "同梱Mapper　{0} 項目を直接推定　／　視線など残り {1} 項目は標準": "Bundled mapper   {0} direct channels  /  {1} default channels including gaze",

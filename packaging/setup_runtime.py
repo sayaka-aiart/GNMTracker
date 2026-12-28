@@ -3,6 +3,7 @@ import hashlib
 import importlib
 import json
 import os
+import re
 import runpy
 import shutil
 import subprocess
@@ -19,9 +20,11 @@ from src.model_sets import complete, inventory
 
 STATE = ROOT / "runtime"
 RUNTIME = Path(sys.executable).resolve().parents[1]
+PAYLOAD = ROOT / "payload"
+HEAD_SHA256 = "58444d55e3ebec8acc6cfcbaa104c97cf5a418edd0bdd35d5a4a84cca71c6094"
 LOCK = ROOT / "packaging/windows.lock"
 MODEL_LOCK = ROOT / "packaging/models.lock"
-VERSION = "0.54.2"
+VERSION = "0.54.3"
 
 
 def digest(path):
@@ -33,9 +36,9 @@ def pins(path):
     for line in path.read_text(encoding="ascii").splitlines():
         checksum, url = line.split()
         parsed = urlsplit(url)
+        local = path == LOCK and re.fullmatch(r"bundle:///[A-Za-z0-9_+.-]+\.whl", url)
         if (
-            parsed.scheme != "https"
-            or parsed.netloc != "files.pythonhosted.org"
+            not local and (parsed.scheme != "https" or parsed.netloc != "files.pythonhosted.org")
             or len(checksum) != 64
             or any(c not in "0123456789abcdef" for c in checksum)
             or not parsed.path.endswith(".whl")
@@ -44,24 +47,23 @@ def pins(path):
         yield checksum, url
 
 
-def fetch(checksum, url, folder=None):
-    name = urlsplit(url).path.split("/")[-1]
-    cache = (folder or RUNTIME) / "downloads"
-    cache.mkdir(parents=True, exist_ok=True)
-    target = cache / name
+def bundled(name, expected):
+    path = PAYLOAD / name
+    if not path.is_file() or digest(path) != expected:
+        raise ValueError("Missing or corrupt bundled file: " + name)
+    return path
+
+
+def copy_model(name, checksum, target):
     if target.is_file() and digest(target) == checksum:
-        return target
-    part = cache / (name + ".part")
-    curl = Path(os.environ["SystemRoot"]) / "System32/curl.exe"
-    subprocess.run(
-        [curl, "-q", "--proto", "=https", "--proto-redir", "=https", "--retry", "3",
-         "--connect-timeout", "30", "-fL", "--progress-bar", url, "-o", str(part)],
-        check=True,
-    )
-    if digest(part) != checksum:
-        raise ValueError("SHA-256 mismatch: " + name)
-    part.replace(target)
-    return target
+        return
+    source = bundled(name, checksum)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    pending = target.with_name(target.name + ".part")
+    shutil.copyfile(source, pending)
+    if digest(pending) != checksum:
+        raise ValueError("Local model copy failed: " + name)
+    pending.replace(target)
 
 
 def file_io_path(path):
@@ -106,11 +108,10 @@ def dependencies(lock, folder, prefix=""):
         marker = folder / "installed" / checksum
         if marker.is_file() and packages.is_dir():
             continue
-        archive = fetch(checksum, url, folder)
+        archive = bundled(urlsplit(url).path.split("/")[-1], checksum)
         install(archive, packages)
         marker.parent.mkdir(exist_ok=True)
         marker.touch()
-        archive.unlink()
 
 
 def model_key(runtime_key, lock):
@@ -121,15 +122,15 @@ def model_key(runtime_key, lock):
 
 
 def prepare_models(models):
-    from tools.download import pinned_models, verified_model
-    from tools.pack_head import pack_head
+    from tools.download import pinned_models
 
     entries = pinned_models(MODEL_LOCK, models)
     for n, (label, spec) in enumerate(entries.items(), 1):
         print(f"MODEL [{n}/{len(entries)}] {label}", flush=True)
-        verified_model(*spec)
-    pack_head(models / "head/gnm_head.npz", models / "head",
-              [entries["edge/metadata.json"][2].parent])
+        if label == "head/gnm_head.npz":
+            copy_model("head/tracking_head.npz", HEAD_SHA256, models / "head/tracking_head.npz")
+        else:
+            copy_model(label, spec[0], spec[2])
 
 
 def cleanup(models):

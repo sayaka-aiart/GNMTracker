@@ -1,6 +1,8 @@
 """Tongue landmark recovery and Hybrid upper-lip evidence."""
 
 import math
+from dataclasses import replace
+from typing import NamedTuple
 
 import cv2
 import numpy as np
@@ -16,23 +18,51 @@ LEFT, RIGHT, UP, DOWN = (
 )
 # Mouth corners, lip midpoints, tongue edges and tip in the 729-point GLR.
 LANDMARKS = [510, 135, 226, 233, 137, 721, 381, 393]
+LIPS = LANDMARKS[:5]
 MAX_AGE = 0.23
 
 # Sample in mouth widths with the corners on the horizontal axis.
 _GRID = np.stack(np.meshgrid(np.linspace(-.73, .73, 35), np.linspace(-.68, .72, 35)), -1).astype("f")
+_OPEN = np.ones((3, 3), dtype=np.uint8)
+
+
+def _apex(contrast, skin, red):
+    """The landmark can stay at the bottom lip while the visible tip sweeps above it."""
+    # Use the same skin reference and aligned patch as lift. An isolated
+    # nostril or highlight should not qualify as a tongue reaching the lip.
+    mask = ((contrast[:14, 2:33] > skin + .118) & (red[:14, 2:33] > 76)).astype(np.uint8)
+    clean = cv2.morphologyEx(mask, cv2.MORPH_OPEN, _OPEN)
+    count, labels, stats, _ = cv2.connectedComponentsWithStats(clean, connectivity=8)
+    if count < 2:
+        return None
+    label = 1 + int(np.argmax(stats[1:, cv2.CC_STAT_AREA]))
+    _, top, width, height, area = stats[label].tolist()
+    if top + height < 12 or top >= 9 or width < 4 or area < 22:
+        return None
+    columns = np.nonzero(labels[top:top + 3] == label)[1]
+    if len(columns) < 10 or np.ptp(columns) > 16:
+        return None
+    x = float(columns.mean() - 15) * 1.46 / 34
+    return x, _ramp(10 - top, 1, 5) * _ramp(area, 20, 40)
 
 
 def lift_sample(bgr, points, model=None):
+    """Keep the original three-band or ten-value sample for lift-only callers."""
+    return lift_measurements(bgr, points, model)[0]
+
+
+def lift_measurements(bgr, points, model):
+    """Return separate lift and lateral observations from a single mouth crop."""
     a, b = points[LANDMARKS[0]], points[LANDMARKS[1]]
     dx, dy = b - a
     if not dx * dx + dy * dy >= 16**2:
-        return None
+        return None, None
     basis = np.array([[dx, dy], [-dy, dx]], dtype="f")
     center = (a + b) * .5
     grid = _GRID @ basis + center
     height, width = bgr.shape[:2]
     if not (grid.min() >= 0 and grid[..., 0].max() < width - 1 and grid[..., 1].max() < height - 1):
-        return None
+        return None, None
     patch = cv2.remap(bgr, grid.astype("f", copy=False), None, cv2.INTER_LINEAR).astype("f")
     blue, green, red = patch.transpose(2, 0, 1)
     contrast = (.76 * (red - green) + .58 * (blue - green)) / np.maximum(red, 65.)
@@ -40,9 +70,48 @@ def lift_sample(bgr, points, model=None):
     mask = np.clip((contrast[:, 6:-6] - skin - .05) * 6.5, 0, 1)
     bands = float(mask[2:8].mean()), float(mask[8:12].mean()), float(mask[25:31].mean())
     if model is None:
-        return bands
+        return bands, None
     cue = model.measure(bgr, basis, center, points[[LANDMARKS[2], LANDMARKS[3], LANDMARKS[-1]]], mask)
-    return bands if cue is None else (*bands, *cue)
+    return (bands if cue is None else (*bands, *cue)), _apex(contrast, skin, red)
+
+
+def mouth_observed(sigma, visible, median, sample, *, jaw=0.0):
+    """Can the current lip observations support tongue extension? No extra image pass."""
+    # GLR's visibility mask only checks the image bounds. A cup or microphone
+    # can hide the mouth while leaving every estimated point in frame.
+    if sigma is None or visible is None or not visible[LIPS].all():
+        return False
+    left, right, upper, inner, outer = sigma[LIPS].tolist()
+    top = (left + right + upper) / 3
+    bottom = (inner + outer) / 2
+    if not (0 < median < math.inf and 0 < top < math.inf and 0 < bottom < math.inf):
+        return False
+
+    # Compare local uncertainty with the whole face, so the threshold follows
+    # camera resolution and focus. A real tongue can also obscure the lower lip.
+    mean = (left + right + upper + inner + outer) / 5
+    # A large obstruction can raise the face median too. In that case a
+    # relative threshold alone can mistake a microphone rim for a visible lip.
+    if mean > 0.020 or (jaw >= 0.40 and mean > 0.010):
+        return False
+    uncertain = mean > 1.15 * median or bottom > 1.55 * median
+    if sample is None or len(sample) == 3:
+        return not uncertain
+    lower_band = sample[2]
+    cue = Evidence(*sample[3:])
+    # A rim can reach the lower lip first. Reject a drifting lower lip
+    # without color underneath if the mouth still looks wide open, or if
+    # the rim has already obscured the center of the mouth as well.
+    filled = cue.fill > 0.35
+    if bottom > 1.5 * top and lower_band < 0.05 and (cue.gap > 0.30 or not filled):
+        return False
+    if not uncertain:
+        return True
+    # The tip can cover the opening or extend past the lower lip. In either
+    # case require both matching geometry and skin-relative color evidence.
+    across = cue.crown > 0.60 and filled
+    below = cue.depth > 0.12 and lower_band > 0.28
+    return cue.gap > 0.14 and (across or below)
 
 
 class LiftFilter:
@@ -53,9 +122,33 @@ class LiftFilter:
 
     def reset(self):
         self.last = self.extended = self.curl = None
+        self.apex_x = self.sweep = None
         self.delta = 0.
 
-    def apply(self, motion, sample, profile, now):
+    def _lateral(self, apex, profile, now, dt):
+        if apex is None or not all(map(math.isfinite, (*apex, now))) or not 0 < apex[1] <= 1:
+            self.apex_x = self.sweep = None
+            return None
+        x, confidence = apex
+        if not 0 < dt < .105:
+            self.apex_x = self.sweep = None
+        # Keep the low-latency response through the centre of a sweep.
+        # At rest the small patch beside the nose needs more smoothing.
+        if abs(x) > .13:
+            self.sweep = now
+        fast = 0. if self.sweep is None else 1 - _ramp(now - self.sweep, .18, .23)
+        if self.apex_x is not None and profile.smooth:
+            moving = max(fast, _ramp(max(abs(x), abs(self.apex_x)), .106, .18))
+            tau = (.091 + (.015 - .091) * moving) * profile.smooth / 38
+            x = self.apex_x + (x - self.apex_x) * -math.expm1(-dt / tau)
+        self.apex_x = x
+        x *= .55 + .45 * max(fast, _ramp(abs(x), .016, .133))
+        # Gains are in sensor coordinates. The calibrated motion has already
+        # passed through response.apply, including the optional axis swap.
+        x *= profile.xr_gains[LEFT if x > 0 else RIGHT] * profile.strength / 110
+        return (-x if profile.iphone_axes else x), confidence
+
+    def apply(self, motion, sample, profile, now, *, apex=None):
         xr = motion.xr
         gain = profile.xr_gains[UP] * profile.strength / 110
         reach_gain = profile.gains[OUT] * profile.strength / 110
@@ -68,6 +161,7 @@ class LiftFilter:
             self.reset()
             dt = 0.
         self.last = now
+        motion.tongue_apex = self._lateral(apex, profile, now, dt)
         reach = motion.blend[OUT] / reach_gain
         self._upper(motion, sample[:3], profile, now, dt, gain, reach_gain, reach)
         if len(sample) == 3:
@@ -157,6 +251,136 @@ def _measure(points, sigma, visible):
     ):
         return None
     return x, depth, gap, width
+
+
+class TongueInput(NamedTuple):
+    """Uncalibrated evidence for one measured output frame."""
+
+    raw: float
+    jaw: float = 0.0
+    visible: bool = True
+    # Horizontal offset and depth past the lower lip, in mouth widths.
+    tip: tuple[float, float] | None = None
+
+    def protrudes(self, *, wide, active):
+        if self.tip is None:
+            return False
+        x, depth = self.tip
+        if depth > 0.06 or abs(x) > 0.22:
+            return True
+        # A centered tongue can barely cross the lip at full jaw opening.
+        # Allow a small retreat only after the gesture has been confirmed.
+        return wide and self.raw >= 0.40 and abs(x) < 0.08 and depth > (-0.025 if active else 0.03)
+
+
+def output_evidence(found, mapper):
+    if found is None:
+        return TongueInput(0.0, visible=False)
+    raw = float(found.xr[mapper.tongue_id])
+    jaw = float(found.xr[mapper.jaw_id])
+    sigma, valid = found.landmark_sigma, found.landmark_visible
+    visible = mouth_observed(sigma, valid, found.sigma, found.motion.tongue_sample, jaw=jaw)
+    tip = _measure(found.points, sigma, valid) if visible else None
+    return TongueInput(raw, jaw, visible, tip[:2] if tip is not None else None)
+
+
+class TongueOnset:
+    """Confirm a tongue extension using measured frames, before interpolation and routing."""
+
+    ONSET = 0.025
+    GRACE = 0.165
+    WEAK = 0.05
+
+    def __init__(self):
+        self.reset()
+
+    def reset(self):
+        self.last = self.jaw = None
+        self.wide = False
+        self.last_opening = None
+        self._release()
+
+    def _release(self):
+        self.start = self.weak_start = self.peak = self.confirmed = None
+
+    def _jaw_allows(self, signal: TongueInput, stamp, dt):
+        # Follow the native jaw even during a mouth occlusion. Keep checking
+        # the tip while a wide-open jaw fluctuates below its entry threshold.
+        jaw = signal.jaw
+        self.wide = jaw >= 0.90 or (self.wide and jaw >= 0.60)
+        change = jaw - self.jaw
+        moving = max(self.jaw, jaw) >= 0.70 and abs(change) >= 0.18
+        if jaw > 0.35 and change > 0.16:
+            self.last_opening = stamp
+        if dt:
+            self.jaw += change * -math.expm1(-dt / 0.070)
+
+        # Rapid opening can briefly drive tongueOut before the jaw peaks.
+        # A missing tip during a slower rise is also weak onset evidence.
+        opening = self.last_opening is not None and stamp - self.last_opening < 0.040
+        uncertain = signal.tip is None and change > 0.065
+        active = self.confirmed is not None
+        needs_tip = self.wide or (not active and (moving or opening or uncertain))
+        return signal.visible and (not needs_tip or signal.protrudes(wide=self.wide, active=active))
+
+    def _active(self, signal: TongueInput, stamp):
+        dt = stamp - self.last if self.last is not None else 0.0
+        if not 0 < dt < 0.105:
+            self.reset()
+            self.jaw = signal.jaw
+            dt = 0.0
+        elif self.confirmed is not None and stamp - self.confirmed > self.GRACE:
+            self._release()
+        self.last = stamp
+        if not self._jaw_allows(signal, stamp, dt):
+            self._release()
+            return False
+
+        raw = signal.raw
+        if self.confirmed is not None:
+            if raw >= self.WEAK:
+                self.confirmed = stamp
+            return True
+
+        # Require 2 measurements at 30 Hz or 3 at 60 Hz. Give weaker but
+        # steady gestures a slower path for high-gain profiles.
+        if raw < 0.09:
+            self.start = None
+        elif self.start is None:
+            self.start = stamp
+        elif stamp - self.start >= self.ONSET:
+            self.confirmed = stamp
+
+        if raw < self.WEAK:
+            self.weak_start = None
+        elif self.weak_start is None:
+            self.weak_start = stamp
+        elif stamp - self.weak_start >= 0.075:
+            self.confirmed = stamp
+
+        # A turning tip can briefly disappear. A second clear measurement
+        # may corroborate a strong peak, never a frame of the recovery tail.
+        if self.peak is None or stamp - self.peak > self.GRACE:
+            self.peak = stamp if raw >= 0.30 else None
+        elif raw >= 0.18 and stamp - self.peak >= self.ONSET:
+            self.confirmed = stamp
+        return self.confirmed is not None
+
+    def apply(self, motion, stamp, tracked, signal: TongueInput | None):
+        # The calibrated channel may include a recovery tail from just one
+        # noisy frame. That tail cannot confirm its own onset.
+        if signal is None:
+            self.reset()
+            return motion  # Sources without a Hybrid observation.
+        if not tracked or not all(map(math.isfinite, (stamp, signal.raw, signal.jaw))):
+            self.reset()
+        elif self._active(signal, stamp):
+            return motion  # Allow recovery without holding the value open.
+        if motion.blend[OUT] == 0:
+            return motion
+        blend = motion.blend.copy()
+        blend[OUT] = 0.0
+        return replace(motion, blend=blend)
 
 
 def _coverage(bgr, points):

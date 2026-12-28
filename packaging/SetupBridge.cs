@@ -43,7 +43,7 @@ internal static class SetupBridge
                 return 7;
             }
             report("PYTHON");
-            Launcher.PreparePython(false);
+            Launcher.PreparePython();
             var info = new ProcessStartInfo(Launcher.Python,
                                             "-u packaging/setup_runtime.py");
             info.UseShellExecute = false;

@@ -13,7 +13,7 @@ sys.path.insert(0, str(ROOT))
 from src import bundled_mapper
 from tools.pack_head import pack_head
 
-VERSION = "0.54.2"
+VERSION = "0.54.3"
 DEST = ROOT / f"dist/GNMTracker-{VERSION}"
 ENV = Path(sys.prefix) / "Lib/site-packages"
 UPSTREAM = ROOT / "vendor/google-gnm"
@@ -62,6 +62,12 @@ PUBLIC_FILES = (
     "licenses/GPL-3.0.txt",
     "THIRD_PARTY.md",
     "THIRD_PARTY.en.md",
+    "licenses/Components.txt",
+    "licenses/DirectML.txt",
+    "licenses/DirectML-Notices.txt",
+    "licenses/LGPL-2.1.txt",
+    "licenses/Qt-ThirdParty.txt",
+    "licenses/libspatialindex.txt",
     "licenses/GNM.txt",
     "licenses/YuNet.txt",
     "README.md",
@@ -78,6 +84,7 @@ PUBLIC_FILES = (
     bundled_mapper.FILE,
     bundled_mapper.HYBRID_FILE,
     bundled_mapper.LIFT_FILE,
+    bundled_mapper.DELTA_FILE,
     bundled_mapper.EDGE_FILE,
     f"docs/releases/v{VERSION}.md",
 )
@@ -92,6 +99,7 @@ def copy_public_files(destination):
     bundled_mapper.verify_hybrid((destination / bundled_mapper.HYBRID_FILE).read_bytes())
     bundled_mapper.verify_edge((destination / bundled_mapper.EDGE_FILE).read_bytes())
     bundled_mapper.verify_lift((destination / bundled_mapper.LIFT_FILE).read_bytes())
+    bundled_mapper.verify_delta((destination / bundled_mapper.DELTA_FILE).read_bytes())
 
 
 def copy_area(destination):

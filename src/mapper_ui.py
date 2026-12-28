@@ -19,7 +19,7 @@ from PySide6.QtWidgets import (
 )
 
 from .i18n import CheckBox, literal, phrase, status, tr
-from . import bundled_mapper
+from . import bundled_mapper, face_delta
 from .dialogs import button, label, panel, row
 from .direct_mapper import DirectMapper, MapperOverride
 from .mapper_data import TRAIN_FILE
@@ -37,15 +37,23 @@ MODEL_FILE_ERRORS = (
     RuntimeError,
 )
 STARTUP_FILE = "startup-mapper.npz"
+PERSONAL_DELTA = "personal_mouth_correction"
 STANDARD, BUNDLED, PERSONAL = range(3)
+
+
+def bundled_override(teacher=True):
+    """Use the same pinned Hybrid weights for startup, UI and remote control."""
+    return MapperOverride(bundled_mapper.load(), bundled=True, teacher=teacher)
 
 
 def startup_mapper(config_dir, cfg):
     if cfg.get("use_saved_mapper") is not True:
         return None
     if cfg.get("mapper_source") == "bundled":
-        return MapperOverride(bundled_mapper.load(), bundled=True, teacher=cfg.get("hybrid_teacher", True) is True)
-    return MapperOverride(DirectMapper.load(Path(config_dir) / STARTUP_FILE))
+        return bundled_override(cfg.get("hybrid_teacher", True) is True)
+    return MapperOverride(
+        DirectMapper.load(Path(config_dir) / STARTUP_FILE), teacher=cfg.get(PERSONAL_DELTA, True) is True
+    )
 
 
 def remember_mapper(config_dir, cfg, selection, remember):
@@ -182,8 +190,15 @@ class MapperDialog(QDialog):
         self.teacher.setChecked(
             self.selection.teacher if current == BUNDLED else parent.cfg.get("hybrid_teacher", True) is True
         )
-        self.teacher.setToolTip("正面登録後は唇3か所の間隔から閉じ残りも補正します。\n目は実測で閉じたときだけ閉眼値を補います。追跡中にMediaPipeは動作しません。")
-        box.addLayout(row(self.trial, self.teacher, None, self.remember))
+        self.teacher.setToolTip("頬の膨らみ、左右の口角の上下、口の左右移動を補正します。\n唇を閉じて頬を膨らませている間の反応の落ち込みを抑えます。\n正面登録後は唇3か所の間隔から閉じ残りも補正します。\n目は実測で閉じたときだけ閉眼値を補います。追跡中にMediaPipeは動作しません。")
+        self.mouth = CheckBox("頬・口元の補正")
+        self.mouth.setChecked(
+            self.selection.delta
+            if current == PERSONAL and not self.selection.trial
+            else parent.cfg.get(PERSONAL_DELTA, True) is True
+        )
+        self.mouth.setToolTip("採用判定にかかわらず、頬の膨らみ、左右の口角の上下、口の左右移動の7項目に補正後の値を使います。\nほかの項目は個人用Mapperのままです。オフにすると7項目も採用判定に従います。")
+        box.addLayout(row(self.trial, self.teacher, self.mouth, None, self.remember))
         self.description = label("")
         self.description.setWordWrap(True)
         box.addWidget(self.description)
@@ -211,6 +226,7 @@ class MapperDialog(QDialog):
         self.training_card.setVisible(mode == PERSONAL)
         self.remember.setVisible(mode != STANDARD)
         self.teacher.setVisible(mode == BUNDLED)
+        self.mouth.setVisible(mode == PERSONAL)
         self.model = None
         self.table.setRowCount(0)
         headers = (
@@ -258,11 +274,14 @@ class MapperDialog(QDialog):
         if mode == BUNDLED:
             self.summary.setText("同梱Mapper")
             self.description.setText(
-                "顎の左右移動・口角下げ・頬の膨らみ・眉頭上げ・唇の巻き込みを改善しました。1人の記録で学習しています。"
+                "Hybrid向けに、1人のiPhone記録と、ほかの顔の動画35本で学習しました。"
             )
             try:
                 self.model = bundled_mapper.load()
+                if self.teacher.isChecked():
+                    face_delta.load()
             except MODEL_FILE_ERRORS:
+                self.model = None
                 self.status.setText(
                     "同梱Mapperを読み込めません。配布版を再展開するか、標準を選んでください。"
                 )
@@ -465,12 +484,13 @@ class MapperDialog(QDialog):
         available = False
         if self.model is not None:
             try:
-                MapperOverride(self.model, self.trial.isChecked())
+                MapperOverride(self.model, self.trial.isChecked(), bundled=mode == BUNDLED, teacher=False)
                 available = True
             except ValueError:
                 pass
         self.use.setEnabled(available)
         self.remember.setEnabled(available and not self.trial.isChecked())
+        self.mouth.setEnabled(available and not self.trial.isChecked())
         self.use.setText(
             "同梱Mapperを適用"
             if mode == BUNDLED
@@ -484,7 +504,21 @@ class MapperDialog(QDialog):
         if mode == STANDARD:
             self.reset()
             return
-        selection = MapperOverride(self.model, self.trial.isChecked(), bundled=mode == BUNDLED, teacher=self.teacher.isChecked())
+        correction = self.teacher if mode == BUNDLED else self.mouth
+        try:
+            if mode == BUNDLED:
+                selection = bundled_override(correction.isChecked())
+            else:
+                selection = MapperOverride(
+                    self.model, self.trial.isChecked(), teacher=correction.isChecked()
+                )
+        except MODEL_FILE_ERRORS:
+            self.status.setText(
+                "同梱Mapperを読み込めません。配布版を再展開するか、標準を選んでください。"
+                if mode == BUNDLED
+                else "頬・口元の補正を読み込めません。配布版を再展開するか、補正をオフにしてください。"
+            )
+            return
         try:
             remember_mapper(
                 self.parent().prefs.parent,
@@ -495,8 +529,8 @@ class MapperDialog(QDialog):
         except MODEL_FILE_ERRORS as exc:
             self.status.setText(phrase("起動用のMapperを保存できませんでした。{0}", status(str(exc)[:130])))
             return
-        if mode == BUNDLED and self.remember.isChecked():
-            self.parent().cfg["hybrid_teacher"] = selection.teacher
+        if self.remember.isChecked() and not selection.trial:
+            self.parent().cfg["hybrid_teacher" if mode == BUNDLED else PERSONAL_DELTA] = selection.delta
         self.selection = selection
         self.accept()
 

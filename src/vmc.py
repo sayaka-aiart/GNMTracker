@@ -215,7 +215,7 @@ def _vpoyo_smile(b):
         b[upper] *= keep
 
 
-def _vpoyo_tongue(b, values, tracked, inputs):
+def _vpoyo_tongue(b, values, tracked, inputs, apex=None):
     """Replace only the private, clipped VMC copy after calibration and mirroring."""
     if not tracked:
         b[OUT] = 0
@@ -235,8 +235,17 @@ def _vpoyo_tongue(b, values, tracked, inputs):
     x = math.copysign(_gate(abs(x), .016, .39) ** .83, x)
     y = _gate(y, .016, .47) - _gate(-y, .016, .36)
     scale = extension / max(1., math.hypot(x, y) / 1.2)
+    side, vertical = scale * x, scale * y
+    if apex is not None and vertical > .51 and extension > .66:
+        # Only steer a confirmed upward curl. Keep the computed extension,
+        # height and diagonal limit even when replacing a strong side input.
+        offset, confidence = apex
+        amount = _gate(vertical, .51, .86) * _gate(extension, .66, .92) * confidence
+        limit = min(extension, math.sqrt(max(0., (1.2 * extension) ** 2 - vertical ** 2)))
+        target = max(-limit, min(limit, offset * 2.15 * extension))
+        side += amount * (target - side)
     b[OUT] = extension
-    b[inputs] = [scale * max(0., v) for v in (x, -x, y, -y)]
+    b[inputs] = [max(0., v) for v in (side, -side, vertical, -vertical)]
 
 
 def vowels(b):
@@ -322,7 +331,8 @@ class Stream:
         if s.vpoyo:
             if self.shared:
                 _shared_gaze(b, tracked)
-            _vpoyo_tongue(b, values, tracked, SHARED_TONGUE_OUTPUT if self.shared else TONGUE_INPUTS)
+            inputs = SHARED_TONGUE_OUTPUT if self.shared else TONGUE_INPUTS
+            _vpoyo_tongue(b, values, tracked, inputs, motion.tongue_apex)
             if tracked:
                 _vpoyo_smile(b)
         if s.names == "standard":

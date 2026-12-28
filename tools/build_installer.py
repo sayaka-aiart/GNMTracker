@@ -11,6 +11,7 @@ from pathlib import Path, PurePosixPath
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from src import bundled_mapper
+from tools import offline
 from tools.package_windows import NAME, SETUP_REFERENCES, SETUP_SOURCES, SETUP_TERMS, setup_terms, validate
 
 VERSION = NAME.split("-")[1]
@@ -37,10 +38,12 @@ def extract(archive, target):
         if len({p.casefold() for p in files}) != len(z.infolist()):
             raise ValueError("Duplicate path in Windows ZIP")
         validate(files)
+        offline.check_archive(z, NAME + "/")
         bundled_mapper.verify(z.read(files[bundled_mapper.FILE]))
         bundled_mapper.verify_hybrid(z.read(files[bundled_mapper.HYBRID_FILE]))
         bundled_mapper.verify_edge(z.read(files[bundled_mapper.EDGE_FILE]))
         bundled_mapper.verify_lift(z.read(files[bundled_mapper.LIFT_FILE]))
+        bundled_mapper.verify_delta(z.read(files[bundled_mapper.DELTA_FILE]))
         for name, entry in files.items():
             dest = target / name
             dest.parent.mkdir(exist_ok=True, parents=True)
@@ -107,6 +110,8 @@ def wizard_art(stage):
 def stage_files(stage, archive):
     payload = stage / "payload"
     files = extract(archive, payload)
+    if not set(offline.manifest()).issubset(files):
+        raise ValueError("Rebuild the Windows ZIP with the offline payload")
     for name in (*SETUP_SOURCES, "RUNTIME.md", "RUNTIME.en.md", "THIRD_PARTY.md", "THIRD_PARTY.en.md",
                  "packaging/setup_runtime.py", "packaging/windows.lock",
                  "packaging/models.lock", "src/app.py", "src/directml.py", "src/tracker.py",

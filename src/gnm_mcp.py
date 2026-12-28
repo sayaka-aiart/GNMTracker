@@ -71,7 +71,8 @@ OPERATIONS = {
         gains={"type": "object", "minProperties": 1, "additionalProperties": integer(0, 300)},
     ),
     "set_mapper": operation(
-        "Switch mapper for this session. Only bundled supports hybrid_correction.",
+        "Switch mapper for this session. hybrid_correction applies to bundled or personal. "
+        "Personal refines only cheek puff, mouth corners and sideways mouth movement.",
         ("mode",),
         mode=choice("standard", "bundled", "personal"),
         hybrid_correction=SWITCH,
